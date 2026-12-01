@@ -1,0 +1,55 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>versic3 test page</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#FFF0F6;color:#713B60;max-width:760px;margin:30px auto;padding:0 16px}
+button,select{font:inherit;padding:8px 14px;border-radius:12px;border:0;background:#FF75B5;color:#fff;cursor:pointer}
+select{background:#fff;color:#713B60;border:1px solid #F7B6D2}
+.card{background:#fff;border-radius:16px;padding:14px 18px;margin:12px 0;box-shadow:0 2px 8px #f7b6d2}
+pre{overflow-x:auto;background:#FFF0F6;padding:10px;border-radius:10px}
+</style></head><body>
+<h1>versic3 &#127800;</h1>
+<div class="card">
+  <input type="file" id="f" accept=".wav,.mp3,.flac,.ogg">
+  <select id="inst"><option>guitar</option><option>bass</option><option>keys</option></select>
+  <button id="go">Analyse</button>
+  <span id="status"></span>
+</div>
+<div id="out"></div>
+<script>
+const API = "http://localhost:8000";
+const $ = id => document.getElementById(id);
+function ascii(tab){
+  if(!tab) return "(no tab for this instrument)";
+  const n = tab.tuning.names.length, rows = [];
+  for(let s=n-1; s>=0; s--){
+    let line = tab.tuning.names[s].replace(/[0-9-]+$/,"").padEnd(2) + "|";
+    for(const m of tab.measures){
+      const cells = Array(16).fill("--");
+      for(const e of m.events) if(e.string===s) cells[e.step] = String(e.fret).padEnd(2,"-");
+      line += cells.join("") + "|";
+    }
+    rows.push(line);
+  }
+  return rows.join("\n");
+}
+$("go").onclick = async () => {
+  const file = $("f").files[0];
+  if(!file){ $("status").textContent = "choose a file first"; return; }
+  $("status").textContent = "listening... (first run can take a minute)";
+  $("out").innerHTML = "";
+  const fd = new FormData();
+  fd.append("file", file); fd.append("instrument", $("inst").value);
+  try{
+    const r = await fetch(API + "/analyze", {method:"POST", body:fd});
+    const j = await r.json();
+    if(!r.ok){ $("status").textContent = "error: " + (j.detail || r.status); return; }
+    $("status").textContent = "done in " + j.processing_s + " s";
+    const k = j.key ? `${j.key.tonic} ${j.key.mode}` + (j.key.ambiguous ? " (close call)" : "") : "unknown";
+    $("out").innerHTML =
+      `<div class="card"><b>Key:</b> ${k}<br><b>Scale:</b> ${j.scale ? j.scale.name : "unknown"}<br>` +
+      `<b>Notes:</b> ${j.notes.length}<br><b>Tempo:</b> ${j.tempo ? j.tempo.bpm + " BPM" : "-"}</div>` +
+      (j.warnings.length ? `<div class="card">${j.warnings.join("<br>")}</div>` : "") +
+      `<div class="card"><pre>${ascii(j.tab)}</pre></div>`;
+  }catch(e){ $("status").textContent = "could not reach the backend: " + e; }
+};
+</script></body></html>
