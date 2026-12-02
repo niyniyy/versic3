@@ -17,15 +17,31 @@ export default function Home() {
       <div className="card" style={{ textAlign: "center", padding: "40px 20px" }}>
         <h1>versic &#127926;</h1>
         <p style={{ fontSize: "1.15rem" }}>
-          Play something. Versic listens, writes the guitar tab, finds the key and scale, and explains it.
+          Drop in a song video or guitar recording. Versic identifies the song, extracts the key, scale, tempo, chords,
+          and guitar tab, and explains the music theory behind it.
         </p>
-        <Link className="btn" href="/analyse">Upload a recording</Link>
+        <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+          <Link className="btn" href="/song">Open Song Analyser</Link>
+          <Link className="btn ghost" href="/analyse">Analyse Guitar Practice</Link>
+        </div>
       </div>
       <div className="grid">
-        <div className="card"><h2>Analyse</h2>Upload a wav or mp3 and see the notes, key, scale and tempo.</div>
-        <div className="card"><h2>Tab Studio</h2>A playable guitar tab. Change the tempo and copy it as text.</div>
-        <div className="card"><h2>Ask Versic</h2>Questions answered from your own recording and a small theory library.</div>
-        <div className="card"><h2>Journal</h2>Everything you analysed, with badges to collect.</div>
+        <div className="card">
+          <h2>Song Analyser</h2>
+          Upload a music video or paste a YouTube link to identify the track and get its key, scale, tempo, chords, and background.
+        </div>
+        <div className="card">
+          <h2>Practice &amp; Tab Studio</h2>
+          Record or upload guitar audio and inspect playable tabs, fretboard scale overlays, and pitch heatmaps.
+        </div>
+        <div className="card">
+          <h2>Ask Versic (RAG)</h2>
+          Ask questions grounded in your song&apos;s real analytics, chord movement, Wikipedia context, and theory notes.
+        </div>
+        <div className="card">
+          <h2>Journal</h2>
+          Keep track of songs and recordings you analysed, with badges and quick links back to every report.
+        </div>
       </div>
     </main>
   );

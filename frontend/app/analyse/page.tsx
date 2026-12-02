@@ -106,7 +106,6 @@ export default function AnalysePage() {
             Instrument{" "}
             <select value={instrument} onChange={(e) => setInstrument(e.target.value as Instrument)}>
               <option value="guitar">Guitar</option>
-              <option value="bass">Bass</option>
               <option value="keys">Keys (no tab)</option>
             </select>
           </label>

@@ -3,6 +3,16 @@ uvicorn[standard]
 python-multipart
 librosa
 numpy
+scipy
 soundfile
+pretty_midi
+torch
+basic-pitch
+onnxruntime
+mir-eval
+resampy
+shazamio
+yt-dlp
+imageio-ffmpeg
 pytest
 httpx

@@ -1,15 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ask } from "@/lib/api";
-import type { AskResult } from "@/lib/types";
+import { ask, listAnalyses } from "@/lib/api";
+import type { AnalysisSummary, AskResult } from "@/lib/types";
 
-const SUGGESTIONS = ["What is the key?", "Why this scale?", "How do I read the tab?", "What is a minor pentatonic scale?"];
+const SUGGESTIONS = [
+  "Tell me about this song",
+  "What is the key and why does this scale fit?",
+  "What chords are in this song?",
+  "What scale works for soloing?",
+  "How do I read the tab?",
+];
 
 interface Turn { q: string; r: AskResult }
 
 export default function AskPage() {
   const [id, setId] = useState("");
+  const [items, setItems] = useState<AnalysisSummary[]>([]);
   const [q, setQ] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
@@ -17,6 +24,7 @@ export default function AskPage() {
 
   useEffect(() => {
     setId(new URLSearchParams(window.location.search).get("id") ?? "");
+    listAnalyses().then(setItems).catch(() => {});
   }, []);
 
   async function send(text: string) {
@@ -39,14 +47,32 @@ export default function AskPage() {
     <main className="page">
       <h1>Ask Versic</h1>
       <div className="card">
-        {id ? <>Answering about your recording <span className="mono">{id}</span>.</> : <>No recording selected. Answers will be general theory. Analyse a recording first for answers about your own playing.</>}
+        <div style={{ marginBottom: 10 }}>
+          <label>
+            Analysed song / recording{" "}
+            <select value={id} onChange={(e) => setId(e.target.value)} style={{ maxWidth: "100%" }}>
+              <option value="">General music theory (no recording selected)</option>
+              {items.map((it) => {
+                const label = it.song?.title
+                  ? `${it.song.title}${it.song.artist ? " - " + it.song.artist : ""}`
+                  : (it.filename || it.analysis_id);
+                return (
+                  <option key={it.analysis_id} value={it.analysis_id}>
+                    [{it.kind}] {label} ({it.key})
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+        </div>
+
         <div className="chips">
           {SUGGESTIONS.map((s) => (
             <button key={s} className="chip" onClick={() => send(s)} disabled={busy}>{s}</button>
           ))}
         </div>
         <form onSubmit={(e) => { e.preventDefault(); send(q); }} style={{ display: "flex", gap: 8 }}>
-          <input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask about your key, scale or tab" style={{ flex: 1 }} />
+          <input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask about your song, key, chords, scale or tab" style={{ flex: 1 }} />
           <button type="submit" disabled={busy || !q.trim()}>{busy ? "Thinking..." : "Ask"}</button>
         </form>
       </div>

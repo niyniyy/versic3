@@ -76,3 +76,32 @@ def update_tab(analysis_id: str, tab: dict) -> bool:
                           (json.dumps(tab), analysis_id))
         con.commit()
         return cur.rowcount == 1
+
+
+def list_analyses(limit: int = 30) -> list:
+    """Return recent analyses summary rows, newest first."""
+    with closing(_connect()) as con:
+        rows = con.execute(
+            "SELECT analysis_id, filename, instrument, result_json, created_at "
+            "FROM analyses ORDER BY rowid DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    out = []
+    for aid, fname, inst, rjson, created in rows:
+        r = json.loads(rjson)
+        key = r.get("key")
+        scale = r.get("scale")
+        song = r.get("song")
+        out.append({
+            "analysis_id": aid,
+            "filename": fname,
+            "instrument": inst,
+            "kind": r.get("kind", "practice"),
+            "song": {"title": song.get("title"), "artist": song.get("artist")} if song else None,
+            "key": f"{key['tonic']} {key['mode']}" if key else "unknown",
+            "scale": scale["name"] if scale else "unknown",
+            "bpm": (r.get("tempo") or {}).get("bpm"),
+            "notes": len(r.get("notes", [])),
+            "created_at": created,
+        })
+    return out

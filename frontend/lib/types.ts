@@ -1,4 +1,4 @@
-export type Instrument = "keys" | "guitar" | "bass";
+export type Instrument = "keys" | "guitar";
 
 export interface Note {
   id: number;
@@ -76,22 +76,84 @@ export interface Chroma {
   data: number[][]; // frames x 12, C first
 }
 
+export interface SongEducation {
+  song_summary?: string | null;
+  artist_summary?: string | null;
+  wiki_url?: string | null;
+  tags?: string[];
+}
+
+export interface SongInfo {
+  title?: string | null;
+  artist?: string | null;
+  album?: string | null;
+  release_date?: string | null;
+  label?: string | null;
+  genres?: string[];
+  cover_art?: string | null;
+  shazam_url?: string | null;
+  identified_by?: string;
+  education?: SongEducation;
+}
+
+export interface ChordSegment {
+  chord: string;
+  start_s: number;
+  end_s: number;
+  confidence: number;
+}
+
+export interface ChordSummary {
+  timeline: ChordSegment[];
+  top_chords: { chord: string; share: number }[];
+  progression: string;
+  roman_progression?: string;
+}
+
+export interface SongAnalytics {
+  harmonic_ratio: number;
+  percussive_ratio: number;
+  brightness_hz: number;
+  dynamic_range_db: number;
+  note_density: number;
+  pitch_range?: string | null;
+  energy_curve: { t_s: number; energy: number }[];
+}
+
 export interface Analysis {
   analysis_id: string;
+  kind?: "practice" | "song";
   filename?: string | null;
+  source_url?: string | null;
   instrument: Instrument;
   notes: Note[];
   duration_s: number;
   warnings: string[];
   tab: TabData | null;
   tuning: { id: string; names: string[]; midi: number[] } | null;
-  tempo?: { bpm: number; fit_bpm: number | null };
+  tempo?: { bpm: number; fit_bpm: number | null; stability?: number; beats?: number };
   key: KeyResult | null;
   scale: ScaleResult | null;
   pitch_classes: PitchClass[];
   chroma: Chroma;
+  song?: SongInfo;
+  chords?: ChordSummary;
+  analytics?: SongAnalytics;
   processing_s: number;
   created_at?: string;
+}
+
+export interface AnalysisSummary {
+  analysis_id: string;
+  filename?: string | null;
+  instrument: string;
+  kind: "practice" | "song";
+  song?: { title?: string | null; artist?: string | null } | null;
+  key: string;
+  scale: string;
+  bpm?: number | null;
+  notes: number;
+  created_at: string;
 }
 
 export interface AskResult {

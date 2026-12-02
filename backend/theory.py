@@ -8,6 +8,10 @@ PITCH_CLASSES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
 MAJOR_PROFILE = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
 MINOR_PROFILE = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17])
 
+# Temperley (2005) CBMS profiles - better calibrated for pop/rock/guitar audio chroma
+TEMPERLEY_MAJOR = np.array([5.0, 2.0, 3.5, 2.0, 4.5, 4.0, 2.0, 4.5, 2.0, 3.5, 1.5, 4.0])
+TEMPERLEY_MINOR = np.array([5.0, 2.0, 3.5, 4.5, 2.0, 4.0, 2.0, 4.5, 3.5, 2.0, 1.5, 4.0])
+
 # name -> (semitone steps from the tonic, which key mode it belongs to)
 SCALES = {
     "major": ([0, 2, 4, 5, 7, 9, 11], "major"),
@@ -32,12 +36,13 @@ def pitch_class_weights(notes: list) -> np.ndarray:
     return w / total if total > 0 else w
 
 
-def estimate_key(w: np.ndarray, top: int = 3) -> dict | None:
+def estimate_key(w: np.ndarray, top: int = 3, profile: str = "krumhansl") -> dict | None:
     if w.sum() == 0 or np.std(w) == 0:
         return None
+    maj_p, min_p = (TEMPERLEY_MAJOR, TEMPERLEY_MINOR) if profile == "temperley" else (MAJOR_PROFILE, MINOR_PROFILE)
     cands = []
     for tonic in range(12):
-        for mode, prof in (("major", MAJOR_PROFILE), ("minor", MINOR_PROFILE)):
+        for mode, prof in (("major", maj_p), ("minor", min_p)):
             r = float(np.corrcoef(w, np.roll(prof, tonic))[0, 1])
             cands.append({"tonic": PITCH_CLASSES[tonic], "mode": mode, "score": round(r, 3)})
     cands.sort(key=lambda c: c["score"], reverse=True)
@@ -79,11 +84,19 @@ def pitch_class_table(w: np.ndarray, scale: dict | None) -> list:
             for i in range(12)]
 
 
-def chroma_from_audio(y, sr: int, hop_length: int = 2048, max_frames: int = 120) -> dict:
+def chroma_from_audio(y, sr: int, hop_length: int = 2048, max_frames: int = 120, tuning: float = 0.0) -> dict:
     """12-bin chroma over time from the audio itself (needs librosa). Rows = time frames."""
     import librosa
 
-    c = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=hop_length)   # 12 x frames
+    c = librosa.feature.chroma_cqt(
+        y=y,
+        sr=sr,
+        hop_length=hop_length,
+        fmin=librosa.note_to_hz("C2"),
+        n_octaves=5,
+        bins_per_octave=36,
+        tuning=tuning,
+    )   # 12 x frames
     if c.shape[1] > max_frames:
         step = int(np.ceil(c.shape[1] / max_frames))
         cols = c.shape[1] // step
