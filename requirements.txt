@@ -1,5 +1,4 @@
 fastapi
-streamlit
 uvicorn[standard]
 python-multipart
 librosa
@@ -15,6 +14,5 @@ resampy
 shazamio
 yt-dlp
 imageio-ffmpeg
-pytest
 httpx
 huggingface_hub
