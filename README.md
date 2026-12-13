@@ -31,7 +31,9 @@ npm run dev
 
 Open `http://localhost:3000`. Upload a WAV, MP3, FLAC, or OGG on **Analyse**, then open **Ask Versic** and select that analysis to use the agent and inspect its trace. The agent works without an API key in `offline-policy` mode. Set `GEMINI_API_KEY` or `OPENAI_API_KEY` in the backend environment to enable model-driven tool selection.
 
-The alternative Streamlit entry point is `streamlit run streamlit_app.py`; its agent section can be tried with a synthetic example without first uploading audio.
+For a **small-dependency, agent-only deployment** that avoids installing audio/CRNN packages, choose `agent_demo/app.py` as the Streamlit Community Cloud app file. Its `agent_demo/requirements.txt` contains only the Streamlit, NumPy, and HTTP client requirements. It uses a clearly labelled synthetic sample and does not provide audio transcription.
+
+The full music-analysis Streamlit entry point is `streamlit run streamlit_app.py`; it uses the root `requirements.txt` and therefore installs the heavier audio/ML dependencies. Use this only when deploying the full audio app, not for the quick agent demo.
 
 ## Tests and agent demo
 
@@ -82,6 +84,15 @@ The app's default local checkpoint path is `~/versic3/models/crnn_best.pt`. For 
    ```
 
 4. Reboot/redeploy the Streamlit app. It should show the CRNN option; choose it for analysis. The first transcription downloads/caches the checkpoint from Hugging Face. Never add the token or checkpoint to GitHub. If the private repo or token is unavailable, the configured model download reports an error; remove `VERSIC_MODEL` or set it to `basic_pitch` to use the fallback.
+
+### Deploy the lightweight agent demo now
+
+1. In Streamlit Community Cloud, choose **Create app** and authorize the GitHub repo if prompted.
+2. Select repository `niyniyy/versic3`, branch `main`, and app file `agent_demo/app.py`.
+3. Click **Deploy**. Streamlit installs the small dependency list from `agent_demo/requirements.txt`; your local disk and the CRNN checkpoint are not needed.
+4. Ask a question using the synthetic example. It should report `offline-policy` without an LLM key and show its tool trace. This deploys the Agentic AI coursework demonstration only; it does not transcribe uploaded audio.
+
+For model-driven answers, add `GEMINI_API_KEY` or `OPENAI_API_KEY` under Streamlit app **Settings → Secrets**, then reboot. Never commit secrets.
 
 ## Deployment
 
