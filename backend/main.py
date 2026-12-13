@@ -73,7 +73,7 @@ app = FastAPI(title="versic3", version="0.1.0", lifespan=lifespan)
 cors_origins = [
     origin.strip()
     for origin in os.getenv(
-        "FRONTEND_ORIGINS", "http://localhost:3000,http://127.0.0.1:8000"
+        "FRONTEND_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
     ).split(",")
     if origin.strip()
 ]
