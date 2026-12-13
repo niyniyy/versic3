@@ -35,9 +35,14 @@ def transcriber_status():
         return {"requested": requested, "active": "basic_pitch", "fallback": False}
     if requested != "crnn":
         raise RuntimeError("VERSIC_MODEL must be either 'crnn' or 'basic_pitch'.")
-    from .crnn_infer import CKPT
-    if Path(CKPT).is_file():
-        return {"requested": requested, "active": "crnn", "fallback": False}
+    from .crnn_infer import CKPT, HF_FILENAME, HF_REPO_ID
+    if Path(CKPT).is_file() or HF_REPO_ID:
+        status = {"requested": requested, "active": "crnn", "fallback": False}
+        if HF_REPO_ID and not Path(CKPT).is_file():
+            status["checkpoint"] = f"{HF_REPO_ID}/{HF_FILENAME}"
+        else:
+            status["checkpoint"] = CKPT
+        return status
     return {
         "requested": requested,
         "active": "basic_pitch",

@@ -87,34 +87,47 @@ def get_rag_index():
 
 
 def get_agent_llm():
-    from streamlit.errors import StreamlitSecretNotFoundError
+    load_app_secrets()
     from backend.rag import env_llm
 
-    try:
-        secrets = st.secrets
-    except StreamlitSecretNotFoundError:
-        secrets = {}
-    for name in ("GEMINI_API_KEY", "GEMINI_MODEL", "OPENAI_API_KEY", "OPENAI_MODEL"):
-        if name not in os.environ and secrets.get(name):
-            os.environ[name] = str(secrets[name])
     return env_llm()
 
 
+def load_app_secrets():
+    from streamlit.errors import StreamlitSecretNotFoundError
+
+    try:
+        names = (
+            "GEMINI_API_KEY", "GEMINI_MODEL", "OPENAI_API_KEY", "OPENAI_MODEL",
+            "CRNN_CKPT", "VERSIC_CRNN_CKPT", "CRNN_REPO_ID", "CRNN_FILENAME",
+            "HF_TOKEN", "VERSIC_MODEL",
+        )
+        for name in names:
+            if name not in os.environ:
+                value = st.secrets.get(name)
+                if value:
+                    os.environ[name] = str(value)
+    except StreamlitSecretNotFoundError:
+        return
+
+
 def main():
+    load_app_secrets()
     st.set_page_config(page_title="Versic | Guitar Analysis", page_icon="🎸")
     st.title("Versic — Guitar Practice Analysis")
     st.write("Upload a short guitar recording to estimate its notes, key, scale, tempo, and playable tab.")
     st.caption("This demo focuses on the final-year music-analysis project. Agentic RAG coursework modules remain in the repository but are not part of this deployment.")
 
     checkpoint = Path(os.getenv(
-        "VERSIC_CRNN_CKPT",
-        str(Path.home() / "versic3" / "models" / "crnn_best.pt"),
+        "CRNN_CKPT",
+        os.getenv("VERSIC_CRNN_CKPT", str(Path.home() / "versic3" / "models" / "crnn_best.pt")),
     ))
+    remote_checkpoint = bool(os.getenv("CRNN_REPO_ID"))
     models = ["Basic Pitch"]
-    if checkpoint.is_file():
+    if checkpoint.is_file() or remote_checkpoint:
         models.append("CRNN (trained model)")
     else:
-        st.info("The trained CRNN checkpoint is not available in this deployment. Basic Pitch will be used.")
+        st.info("No CRNN checkpoint is configured. Basic Pitch will be used.")
 
     with st.form("analysis_form"):
         uploaded_file = st.file_uploader(
@@ -122,7 +135,9 @@ def main():
             type=["wav", "mp3", "flac", "ogg"],
         )
         tuning_label = st.selectbox("Guitar tuning", list(TUNINGS))
-        model = st.selectbox("Transcription model", models)
+        preferred = os.getenv("VERSIC_MODEL", "basic_pitch").strip().lower()
+        default_model = "CRNN (trained model)" if preferred == "crnn" and len(models) > 1 else "Basic Pitch"
+        model = st.selectbox("Transcription model", models, index=models.index(default_model))
         submitted = st.form_submit_button("Analyze recording", type="primary")
 
     if submitted:
