@@ -6,13 +6,12 @@ numpy>=1.26,<2
 scipy
 soundfile
 pretty_midi
-torch
-basic-pitch
-onnxruntime
+basic-pitch==0.4.0
+tensorflow==2.15.0
+keras==2.15.0
 mir-eval
 resampy
 shazamio
 yt-dlp
 imageio-ffmpeg
 httpx
-huggingface_hub

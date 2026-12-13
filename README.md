@@ -9,7 +9,7 @@ Versic analyzes guitar recordings and can answer questions grounded in the analy
 
 ## Run locally
 
-Use Python 3.11 (also recorded in `.python-version`) and Node.js 20.9 or newer (the frontend is pinned to Node 22 in `frontend/.nvmrc`).
+Use Python 3.11 (also recorded in `.python-version`) and Node.js 20.9 or newer (the frontend is pinned to Node 22 in `frontend/.nvmrc`). The default backend dependencies use Basic Pitch; TensorFlow and Keras are pinned to compatible versions. The larger PyTorch and Hugging Face packages for the custom CRNN are optional.
 
 ```bash
 python3.11 -m venv .venv
@@ -19,6 +19,8 @@ cp .env.example .env
 set -a && . ./.env && set +a
 uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
+
+On Windows, activate with `.venv\\Scripts\\Activate.ps1` in PowerShell instead of the `source` command. If you want to run the custom CRNN locally, install its additional dependencies with `python -m pip install -r requirements-crnn.txt`. For CPU-only CRNN inference, install the CPU PyTorch wheel appropriate for your platform. If this environment predates the pinned versions, recreate it or reinstall from `requirements.txt`; do not upgrade TensorFlow and Keras independently.
 
 In another terminal:
 
@@ -59,7 +61,7 @@ Copy `.env.example` for local backend settings. Never commit `.env`, `.env.local
 | `FRONTEND_ORIGINS` | Comma-separated allowed browser origins for FastAPI CORS. |
 | `NEXT_PUBLIC_API_URL` | FastAPI base URL used by the Next.js frontend; set in `frontend/.env.local` locally and in Vercel for production. |
 
-`/health` reports the active transcriber and whether Basic Pitch is being used as a fallback. The checked-in `render.yaml` selects Basic Pitch because no CRNN checkpoint is present in this repository. To use a newly trained checkpoint, place the file on the backend host's persistent storage, set `VERSIC_MODEL=crnn` and `CRNN_CKPT` to its absolute path, and restart the backend. Do not commit the checkpoint or upload it to an ephemeral deployment filesystem.
+`/health` reports the active transcriber and whether Basic Pitch is being used as a fallback. The checked-in `render.yaml` selects Basic Pitch because no CRNN checkpoint is present in this repository. To use a newly trained checkpoint, install the optional CRNN dependencies, set `VERSIC_MODEL=crnn` and configure `CRNN_CKPT` or the Hugging Face repo variables. Do not commit the checkpoint or upload it to an ephemeral deployment filesystem.
 
 ## Retrain the CRNN on Colab
 
@@ -69,10 +71,10 @@ Open [`notebooks/versic3_crnn_colab.ipynb`](notebooks/versic3_crnn_colab.ipynb) 
 
 The **complete application** is the Next.js frontend in `frontend/` and the FastAPI/music-analysis/agent backend in `backend/`. Deploy these as separate services.
 
-1. **Backend on Render:** sign in to Render, choose **New → Blueprint**, and connect this GitHub repo on `main`. Render reads `render.yaml`, installs the API dependencies with CPU-only PyTorch, and starts `backend.main`. Copy the backend URL when it finishes deploying.
+1. **Backend on Render:** sign in to Render, choose **New → Blueprint**, and connect this GitHub repo on `main`. Render reads `render.yaml`, installs the default Basic Pitch dependencies without PyTorch, and starts `backend.main`. Copy the backend URL when it finishes deploying.
 2. **Frontend on Vercel:** import the same repo, set **Root Directory** to `frontend`, choose Next.js, and add `NEXT_PUBLIC_API_URL` equal to the Render backend URL (no trailing slash). Deploy and copy the frontend URL.
 3. In Render's backend environment settings, set `FRONTEND_ORIGINS` to the exact Vercel origin (for example `https://versic3.vercel.app`, no path or trailing slash), then restart/redeploy the backend.
-4. **Use your trained model:** upload the Colab checkpoint directly from Drive to a private Hugging Face model repo using the notebook's optional upload cell. Add `VERSIC_MODEL=crnn`, `CRNN_REPO_ID=yourname/versic3-crnn`, `CRNN_FILENAME=crnn_best.pt`, and `HF_TOKEN` (read access token) in Render's environment settings. Redeploy and confirm `/health` reports `transcriber.active` as `crnn`. Until then, the blueprint uses Basic Pitch.
+4. **Use your trained model:** upload the Colab checkpoint directly from Drive to a private Hugging Face model repo using the notebook's optional upload cell. To run CRNN on Render, change the Render build command to install CPU-only PyTorch and `requirements-crnn.txt`; set `VERSIC_MODEL=crnn`, `CRNN_REPO_ID=yourname/versic3-crnn`, `CRNN_FILENAME=crnn_best.pt`, and `HF_TOKEN` in Render's environment settings. Redeploy and confirm `/health` reports `transcriber.active` as `crnn`. Until then, the default deployment uses Basic Pitch and avoids the large PyTorch package.
 5. Open the Vercel site, analyze a recording from **Analyse** or **Song Analyser**, then open **Ask Versic** and select that analysis to see the agent response and trace.
 
 Add `GEMINI_API_KEY` or `OPENAI_API_KEY` only in Render's backend secrets if you want LLM-backed agent decisions; the agent works without them using its offline policy. Never expose backend secrets in Vercel `NEXT_PUBLIC_*` variables or GitHub.
