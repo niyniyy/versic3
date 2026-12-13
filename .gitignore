@@ -8,6 +8,7 @@ features/
 models/
 *.pt
 *.pth
+*.npz
 frontend/node_modules/
 frontend/.next/
 .env

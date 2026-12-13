@@ -52,12 +52,18 @@ Copy `.env.example` for local backend settings. Never commit `.env`, `.env.local
 | `OPENAI_API_KEY` | Optional OpenAI key; used if no Gemini key is set. |
 | `GEMINI_MODEL` / `OPENAI_MODEL` | Optional model names; defaults are set in `backend/rag.py`. |
 | `VERSIC_MODEL` | `crnn` or `basic_pitch`. Defaults to CRNN, with automatic Basic Pitch fallback if its checkpoint is absent. |
-| `VERSIC_CRNN_CKPT` | Path to a locally supplied `crnn_best.pt`; the checkpoint is not included here. |
+| `CRNN_CKPT` | Path to a locally supplied `crnn_best.pt`; defaults to `~/versic3/models/crnn_best.pt`. The legacy `VERSIC_CRNN_CKPT` is accepted if `CRNN_CKPT` is unset. |
 | `VERSIC_DB` | Optional SQLite path. Hosted local disks may be ephemeral. |
 | `FRONTEND_ORIGINS` | Comma-separated allowed browser origins for FastAPI CORS. |
 | `NEXT_PUBLIC_API_URL` | FastAPI base URL used by the Next.js frontend; set in `frontend/.env.local` locally and in Vercel for production. |
 
-`/health` reports the active transcriber and whether Basic Pitch is being used as a fallback. The checked-in `render.yaml` selects Basic Pitch because no CRNN checkpoint is present in this repository.
+`/health` reports the active transcriber and whether Basic Pitch is being used as a fallback. The checked-in `render.yaml` selects Basic Pitch because no CRNN checkpoint is present in this repository. To use a newly trained checkpoint, place the file on the backend host's persistent storage, set `VERSIC_MODEL=crnn` and `CRNN_CKPT` to its absolute path, and restart the backend. Do not commit the checkpoint or upload it to an ephemeral deployment filesystem.
+
+## Retrain the CRNN on Colab
+
+Open [`notebooks/versic3_crnn_colab.ipynb`](notebooks/versic3_crnn_colab.ipynb) in Google Colab, select a T4 GPU runtime, and run each cell in order. The notebook verifies 52 Guitar-TECHS audio/MIDI pairs, preprocesses the data, runs a P1-only smoke test and 4,000-step training, then evaluates the held-out P2 set once. Checkpoints and logs are saved to `MyDrive/versic3_models`; the notebook also downloads `crnn_best.pt`, `crnn_results.csv`, and `train_log.csv` to your computer.
+
+The app's default checkpoint path is `~/versic3/models/crnn_best.pt`. For a local checkout, copy the downloaded checkpoint to that path, or set `CRNN_CKPT` to wherever you saved it, and set `VERSIC_MODEL=crnn`. Verify `/health` says `transcriber.active` is `crnn`. On Render or another host, upload the checkpoint to persistent storage and set the environment variable to that host's actual path.
 
 ## Deployment
 
@@ -73,7 +79,9 @@ The app is prepared for a separate FastAPI backend and Next.js frontend deployme
 
 - There is no `crnn_best.pt` or Guitar-TECHS dataset in this repository. Do not claim the custom CRNN runs in deployment. The API falls back to Basic Pitch and reports that in `/health`.
 - Basic Pitch's real-audio behavior and the deployed runtime still need an end-to-end check with a representative recording.
-- The reported frame F1 of 0.942 and onset F1 of 0.778 are same-player validation figures only. Cross-player P2 evaluation must be run before making generalization claims. Chord detection is the weakest analysis case.
+- **Earlier lost run only:** frame F1 0.942 and onset F1 0.778 were measured on a held-out slice of P1. They are not results from the Colab retraining and are not cross-player performance.
+- **Colab retraining:** record the new P1 validation values from `train_log.csv` separately from the P2 held-out results in `crnn_results.csv` and the evaluator's `ALL:` line. No new P2 metrics are available until the notebook is run. Do not use P2 to tune thresholds or training.
+- Cross-player performance must be reported exactly as the new P2 evaluation produces it, even if weak. Chord detection is the weakest analysis case.
 - Agent tests cover scripted LLM behavior and offline policy. A real-LLM test with three questions has not been run in this environment because no Gemini/OpenAI key is available. Report each question's mode and trace only after running it with your own key; explain any fallback validation error rather than weakening the validator.
 - The SQLite database is local storage, not a durable multi-user database. The song-identification flow depends on external services and may not recognize every recording.
 

@@ -4,7 +4,10 @@ import os
 from pathlib import Path
 
 _MODEL = None
-CKPT = os.getenv("VERSIC_CRNN_CKPT", str(Path.home() / "versic3" / "models" / "crnn_best.pt"))
+CKPT = os.getenv(
+    "CRNN_CKPT",
+    os.getenv("VERSIC_CRNN_CKPT", str(Path.home() / "versic3" / "models" / "crnn_best.pt")),
+)
 
 
 def _load():
