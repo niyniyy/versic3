@@ -1,4 +1,4 @@
-"""versic3 API. Thin on purpose: all logic lives in pipeline.py, theory.py, fretting.py, rag.py."""
+
 
 import os
 import tempfile
