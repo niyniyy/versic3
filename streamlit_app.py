@@ -13,6 +13,27 @@ TUNINGS = {
     "Drop D": "dropd",
     "Half-step down": "halfdown",
 }
+SAMPLE_ANALYSIS = {
+    "instrument": "guitar",
+    "duration_s": 4.0,
+    "warnings": [],
+    "notes": [
+        {"id": i, "name": name, "pitch_midi": pitch, "start_s": i * 0.5,
+         "end_s": i * 0.5 + 0.4, "confidence": 0.9, "string": 3, "fret": 2}
+        for i, (name, pitch) in enumerate(
+            [("A3", 57), ("C4", 60), ("D4", 62), ("E4", 64),
+             ("D4", 62), ("C4", 60), ("A3", 57), ("E3", 52)]
+        )
+    ],
+    "key": {
+        "tonic": "A", "mode": "minor", "score": 0.91, "ambiguous": False,
+        "alternatives": [{"tonic": "C", "mode": "major", "score": 0.80}],
+    },
+    "scale": {
+        "tonic": "A", "name": "A minor pentatonic", "coverage": 1.0, "unused": [],
+    },
+    "tempo": {"bpm": 100},
+}
 
 
 def get_transcriber(model: str):
@@ -59,6 +80,26 @@ def analyze(uploaded_file, tuning: str, model: str) -> dict:
             temp_path.unlink(missing_ok=True)
 
 
+@st.cache_resource
+def get_rag_index():
+    from backend.rag import BM25, load_chunks
+    return BM25(load_chunks())
+
+
+def get_agent_llm():
+    from streamlit.errors import StreamlitSecretNotFoundError
+    from backend.rag import env_llm
+
+    try:
+        secrets = st.secrets
+    except StreamlitSecretNotFoundError:
+        secrets = {}
+    for name in ("GEMINI_API_KEY", "GEMINI_MODEL", "OPENAI_API_KEY", "OPENAI_MODEL"):
+        if name not in os.environ and secrets.get(name):
+            os.environ[name] = str(secrets[name])
+    return env_llm()
+
+
 def main():
     st.set_page_config(page_title="Versic | Guitar Analysis", page_icon="🎸")
     st.title("Versic — Guitar Practice Analysis")
@@ -100,47 +141,97 @@ def main():
                 st.error(f"Analysis could not run: {error}")
 
     result = st.session_state.get("analysis_result")
-    if not result:
-        return
+    if result:
+        key = result.get("key")
+        scale = result.get("scale")
+        col1, col2, col3, col4 = st.columns(4)
+        col1.metric("Key", f"{key['tonic']} {key['mode']}" if key else "Unknown")
+        col2.metric("Scale", scale["name"] if scale else "Unknown")
+        col3.metric("Tempo", f"{result['tempo']['bpm']} BPM" if result.get("tempo") else "—")
+        col4.metric("Notes detected", len(result["notes"]))
 
-    key = result.get("key")
-    scale = result.get("scale")
-    col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Key", f"{key['tonic']} {key['mode']}" if key else "Unknown")
-    col2.metric("Scale", scale["name"] if scale else "Unknown")
-    col3.metric("Tempo", f"{result['tempo']['bpm']} BPM" if result.get("tempo") else "—")
-    col4.metric("Notes detected", len(result["notes"]))
+        if key and key["ambiguous"]:
+            st.caption("Key estimate is uncertain; the top two key matches are close.")
+        for warning in result["warnings"]:
+            st.warning(warning)
 
-    if key and key["ambiguous"]:
-        st.caption("Key estimate is uncertain; the top two key matches are close.")
-    for warning in result["warnings"]:
-        st.warning(warning)
+        if result["notes"]:
+            st.subheader("Detected notes")
+            st.dataframe(
+                [
+                    {
+                        "Note": note["name"],
+                        "Start (s)": note["start_s"],
+                        "End (s)": note["end_s"],
+                        "Confidence": note["confidence"],
+                    }
+                    for note in result["notes"]
+                ],
+                use_container_width=True,
+                hide_index=True,
+            )
 
-    if result["notes"]:
-        st.subheader("Detected notes")
-        st.dataframe(
-            [
-                {
-                    "Note": note["name"],
-                    "Start (s)": note["start_s"],
-                    "End (s)": note["end_s"],
-                    "Confidence": note["confidence"],
-                }
-                for note in result["notes"]
-            ],
-            use_container_width=True,
-            hide_index=True,
+        if result.get("tab"):
+            st.subheader("Guitar tab")
+            st.code(render_tab(result["tab"]), language="text")
+            st.caption(
+                f"{result['tab']['n_measures']} measures · "
+                f"{result['tab']['n_events']} playable notes · "
+                f"{result['tab']['tuning']['id']} tuning"
+            )
+        st.caption(f"Analysis time: {result['processing_s']} seconds")
+
+    st.divider()
+    st.header("Agentic RAG coursework demo")
+    st.write("Ask about the recording or the music-theory library. The agent selects bounded tools, retrieves evidence, and validates its final answer.")
+    has_analysis = result is not None
+    context_options = ["Synthetic example (illustration only)"]
+    if has_analysis:
+        context_options.append("Most recent uploaded analysis")
+    context_label = st.selectbox("Evidence context", context_options)
+    if context_label == "Most recent uploaded analysis":
+        analysis = result
+    else:
+        analysis = SAMPLE_ANALYSIS
+        st.caption("The built-in example is synthetic; it is not the result of an audio recording.")
+
+    with st.form("agent_form"):
+        question = st.text_input(
+            "Question",
+            value="Why might this be A minor pentatonic?",
+            max_chars=500,
         )
+        ask_agent = st.form_submit_button("Ask the agent", type="primary")
 
-    if result.get("tab"):
-        st.subheader("Guitar tab")
-        st.code(render_tab(result["tab"]), language="text")
+    if ask_agent:
+        if not question.strip():
+            st.error("Enter a question for the agent.")
+        else:
+            from backend.agent import run_agent
+
+            with st.spinner("Retrieving evidence and running agent tools..."):
+                st.session_state["agent_result"] = run_agent(
+                    question.strip(), analysis, get_rag_index(), get_agent_llm()
+                )
+
+    agent_result = st.session_state.get("agent_result")
+    if agent_result:
+        st.subheader("Grounded response")
+        st.markdown(agent_result["text"])
         st.caption(
-            f"{result['tab']['n_measures']} measures · "
-            f"{result['tab']['n_events']} playable notes · "
-            f"{result['tab']['tuning']['id']} tuning"
+            f"Mode: {agent_result['mode']} · Tool calls: {agent_result['tool_calls']} · "
+            f"Evidence validation: {'passed' if agent_result['validated'] else 'failed'}"
         )
-    st.caption(f"Analysis time: {result['processing_s']} seconds")
+        with st.expander("Agent tool trace"):
+            st.json(agent_result["trace"])
+    with st.expander("How this agent works"):
+        st.write(
+            "The agent can inspect a time segment, find a note, compare key hypotheses, "
+            "retrieve music-theory passages, and summarize the analysis. It is limited to "
+            "four tool calls per question and validates its claims against the returned evidence."
+        )
+        if not os.getenv("GEMINI_API_KEY") and not os.getenv("OPENAI_API_KEY"):
+            st.info("No LLM API key is configured, so the deterministic offline tool-selection policy is used.")
 
 
 if __name__ == "__main__":

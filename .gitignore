@@ -3,7 +3,17 @@ __pycache__/
 .pytest_cache/
 data/
 *.db
+datasets/
+features/
+models/
+*.pt
+*.pth
 frontend/node_modules/
 frontend/.next/
+.env
+.env.*
+!.env.example
 frontend/.env.local
+frontend/.env.*
+!frontend/.env.example
 .DS_Store

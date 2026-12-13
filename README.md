@@ -1,30 +1,88 @@
-# versic3
+# Versic
 
-This repository currently contains two related but distinct scopes:
+Versic analyzes guitar recordings and can answer questions grounded in the analysis and a small music-theory library. This repository contains work from two related projects: the earlier music-analysis project and the newer Agentic AI coursework. The latter adds a bounded, evidence-checked tool-using agent; it does not claim ownership of the reused transcription and RAG foundations.
 
-- **Final-year project:** music transcription, theory analysis, and guitar tab generation.
-- **Agentic AI coursework:** the agentic RAG modules in `backend/agent.py` and `backend/rag.py`.
+## What is reused vs. new
 
-The Streamlit demo below is intentionally focused on the final-year project; it does not remove or deploy the coursework modules.
+- **Reused from the earlier music-analysis project:** guitar transcription/model code in `crnn/` and `backend/transcribe.py`, music theory and tab generation, the Next.js interface, FastAPI service, and BM25 retrieval in `backend/rag.py`.
+- **Agentic AI coursework:** `backend/agent.py`, its read-only tools, tool-selection loop, output grounding checks, repair/fallback behavior, tool trace, and tests. The agent can use an LLM when configured, or the deterministic offline policy without a key.
 
-Python 3.11 only (Basic Pitch does not support 3.12+).
+## Run locally
 
-    py -3.11 -m venv .venv ; .venv\Scripts\activate
-    pip install -r requirements.txt
-    python -m pytest -q            # 36 tests, no audio/model needed
-    uvicorn backend.main:app --reload --port 8000
+Use Python 3.11 (also recorded in `.python-version`) and Node.js 20.9 or newer (the frontend is pinned to Node 22 in `frontend/.nvmrc`).
 
-## Streamlit demo
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+set -a && . ./.env && set +a
+uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
+```
 
-Run the final-year guitar-analysis demo directly, without starting the FastAPI or Next.js services:
+In another terminal:
 
-    streamlit run streamlit_app.py
+```bash
+cd frontend
+npm ci
+cp .env.example .env.local
+npm run dev
+```
 
-For Streamlit Community Cloud, select `streamlit_app.py` as the app file and Python 3.11 in the deployment settings. The demo uses Basic Pitch by default. To use the trained CRNN instead, make its checkpoint available and set `VERSIC_CRNN_CKPT` to its path. The checkpoint is not included in this repository, so do not select CRNN unless you have supplied it.
+Open `http://localhost:3000`. Upload a WAV, MP3, FLAC, or OGG on **Analyse**, then open **Ask Versic** and select that analysis to use the agent and inspect its trace. The agent works without an API key in `offline-policy` mode. Set `GEMINI_API_KEY` or `OPENAI_API_KEY` in the backend environment to enable model-driven tool selection.
 
-The database and agentic RAG coursework are not needed for this demo.
+The alternative Streamlit entry point is `streamlit run streamlit_app.py`; its agent section can be tried with a synthetic example without first uploading audio.
 
-Modules: transcribe.py (Basic Pitch + cleaning), fretting.py (chord-aware string/fret),
-tabdata.py (measures), theory.py (key/scale/chroma), rag.py (BM25 + evidence),
-pipeline.py (glue), main.py (FastAPI), db.py, checks.py. Knowledge base: knowledge/*.md.
-NOT yet run against real Basic Pitch / FastAPI: main.py and transcribe.transcribe().
+## Tests and agent demo
+
+```bash
+python -m pytest -q
+python -m scripts.demo_agent
+```
+
+The demo runs the same agent on a small synthetic example and prints its mode, tool calls, and response. With no LLM key it demonstrates the offline policy; it is not evidence of a real-LLM run.
+
+## Environment variables
+
+Copy `.env.example` for local backend settings. Never commit `.env`, `.env.local`, or API keys.
+
+| Variable | Purpose |
+| --- | --- |
+| `GEMINI_API_KEY` | Optional Gemini key for model-driven agent responses. |
+| `OPENAI_API_KEY` | Optional OpenAI key; used if no Gemini key is set. |
+| `GEMINI_MODEL` / `OPENAI_MODEL` | Optional model names; defaults are set in `backend/rag.py`. |
+| `VERSIC_MODEL` | `crnn` or `basic_pitch`. Defaults to CRNN, with automatic Basic Pitch fallback if its checkpoint is absent. |
+| `VERSIC_CRNN_CKPT` | Path to a locally supplied `crnn_best.pt`; the checkpoint is not included here. |
+| `VERSIC_DB` | Optional SQLite path. Hosted local disks may be ephemeral. |
+| `FRONTEND_ORIGINS` | Comma-separated allowed browser origins for FastAPI CORS. |
+| `NEXT_PUBLIC_API_URL` | FastAPI base URL used by the Next.js frontend; set in `frontend/.env.local` locally and in Vercel for production. |
+
+`/health` reports the active transcriber and whether Basic Pitch is being used as a fallback. The checked-in `render.yaml` selects Basic Pitch because no CRNN checkpoint is present in this repository.
+
+## Deployment
+
+The app is prepared for a separate FastAPI backend and Next.js frontend deployment:
+
+1. Deploy the repository's `render.yaml` as a Render Blueprint. Set `FRONTEND_ORIGINS` to the exact Vercel site origin. Add at most one LLM key in the Render environment if desired.
+2. Import this repository into Vercel with the **Root Directory** set to `frontend`. Set `NEXT_PUBLIC_API_URL` to the Render service URL (no trailing slash), then redeploy.
+3. Check `https://<your-render-service>/health`, then test upload and agent trace from the Vercel site.
+
+**Deployment links:** not deployed yet. This session has no Render/Vercel credentials, so no public service URLs can be created or verified here. Render's free local filesystem is ephemeral: uploaded temp files are deleted after processing, and SQLite analysis history may be lost on redeploy or instance replacement. Use persistent storage/a managed database if history must survive.
+
+## Known limitations and evaluation
+
+- There is no `crnn_best.pt` or Guitar-TECHS dataset in this repository. Do not claim the custom CRNN runs in deployment. The API falls back to Basic Pitch and reports that in `/health`.
+- Basic Pitch's real-audio behavior and the deployed runtime still need an end-to-end check with a representative recording.
+- The reported frame F1 of 0.942 and onset F1 of 0.778 are same-player validation figures only. Cross-player P2 evaluation must be run before making generalization claims. Chord detection is the weakest analysis case.
+- Agent tests cover scripted LLM behavior and offline policy. A real-LLM test with three questions has not been run in this environment because no Gemini/OpenAI key is available. Report each question's mode and trace only after running it with your own key; explain any fallback validation error rather than weakening the validator.
+- The SQLite database is local storage, not a durable multi-user database. The song-identification flow depends on external services and may not recognize every recording.
+
+## Submission artifacts
+
+Run `python -m scripts.demo_agent` for a terminal demonstration. Record the deployed browser workflow yourself after configuring the hosting URLs and (if needed) an LLM key. To create a source ZIP without local secrets, datasets, model weights, or frontend build artifacts:
+
+```bash
+git archive --format=zip --output=versic3-submission.zip HEAD
+```
+
+The archive contains tracked source only; it will not include an untracked model, dataset, `.env`, `node_modules`, or generated database.

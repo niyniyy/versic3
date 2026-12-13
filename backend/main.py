@@ -4,15 +4,19 @@ import os
 import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import db
-from .checks import UploadError, check_upload
+from .checks import UploadError, check_media_upload, check_upload
 from .pipeline import run
 from .agent import run_agent
+from .media import download_url_audio, extract_wav
 from .rag import BM25, answer, load_chunks
+from .song_analytics import analyse_song_audio
+from .song_info import identify_and_enrich
 try:
     from .rag import env_llm
 except ImportError:          # the minimal rag.py has no model hook
@@ -20,16 +24,36 @@ except ImportError:          # the minimal rag.py has no model hook
 from .tabdata import build_tab
 
 INDEX = None
+MAX_BYTES = 40 * 1024 * 1024
+MAX_MEDIA_BYTES = 200 * 1024 * 1024
 
 
-def get_transcriber():
-    """VERSIC_MODEL=crnn (default) or basic_pitch. Imported lazily so the server starts either way."""
-    if os.getenv("VERSIC_MODEL", "crnn") == "basic_pitch":
+def transcriber_status():
+    """Report the configured transcriber and fall back when the CRNN artifact is absent."""
+    requested = os.getenv("VERSIC_MODEL", "crnn").strip().lower()
+    if requested == "basic_pitch":
+        return {"requested": requested, "active": "basic_pitch", "fallback": False}
+    if requested != "crnn":
+        raise RuntimeError("VERSIC_MODEL must be either 'crnn' or 'basic_pitch'.")
+    from .crnn_infer import CKPT
+    if Path(CKPT).is_file():
+        return {"requested": requested, "active": "crnn", "fallback": False}
+    return {
+        "requested": requested,
+        "active": "basic_pitch",
+        "fallback": True,
+        "reason": f"CRNN checkpoint not found at {CKPT}; using Basic Pitch.",
+    }
+
+
+def get_transcriber(prefer=None):
+    """Load the selected transcriber lazily; use Basic Pitch when CRNN weights are unavailable."""
+    active = prefer or transcriber_status()["active"]
+    if active == "basic_pitch":
         from .transcribe import transcribe
     else:
         from .crnn_infer import transcribe
     return transcribe
-MAX_BYTES = 40 * 1024 * 1024
 
 
 @asynccontextmanager
@@ -41,12 +65,37 @@ async def lifespan(app):
 
 
 app = FastAPI(title="versic3", version="0.1.0", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+cors_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "FRONTEND_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+    ).split(",")
+    if origin.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.get("/health")
 def health():
-    return {"ok": True, "chunks": len(INDEX.chunks) if INDEX else 0}
+    try:
+        transcriber = transcriber_status()
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    return {
+        "ok": True,
+        "chunks": len(INDEX.chunks) if INDEX else 0,
+        "transcriber": transcriber,
+    }
+
+
+@app.get("/analyses")
+def list_analyses():
+    return {"items": db.list_analyses()}
 
 
 @app.post("/analyze")
@@ -98,6 +147,51 @@ def rebuild_tab(analysis_id: str, bpm: float = Form(..., ge=30, le=260)):
 def ask(question: str = Form(...), analysis_id: str = Form("")):
     a = db.get_analysis(analysis_id) if analysis_id else None
     return answer(question, a, INDEX)
+
+
+@app.post("/song/analyze")
+async def analyze_song(
+    file: UploadFile | None = File(None),
+    url: str = Form(""),
+    instrument: str = Form("guitar"),
+    tuning: str = Form("standard"),
+):
+    has_upload = file is not None
+    has_url = bool(url.strip())
+    if has_upload == has_url:
+        raise HTTPException(status_code=400, detail="Provide either one media file or a video URL.")
+    with TemporaryDirectory() as work_dir:
+        try:
+            url_meta = None
+            if file is not None:
+                data = await file.read()
+                kind = check_media_upload(file.filename or "", data, MAX_MEDIA_BYTES)
+                source_path = Path(work_dir) / f"upload.{kind}"
+                source_path.write_bytes(data)
+                wav_path = str(Path(work_dir) / "analysis.wav")
+                extract_wav(str(source_path), wav_path)
+                filename = file.filename
+            else:
+                wav_path, url_meta = download_url_audio(url, work_dir)
+                filename = url
+            song = await identify_and_enrich(wav_path, filename=filename, url_meta=url_meta)
+            result = analyse_song_audio(
+                wav_path,
+                transcribe_fn=get_transcriber(),
+                instrument=instrument,
+                tuning_id=tuning,
+                title=song.get("title") or filename or "recording",
+            )
+        except UploadError as e:
+            raise HTTPException(status_code=e.status, detail=e.message)
+        except (ValueError, RuntimeError, OSError) as e:
+            raise HTTPException(status_code=422, detail=f"Could not analyse this media: {e}")
+        result["song"] = song
+        result["filename"] = filename
+        tab = result.pop("tab")
+        result["analysis_id"] = db.save_analysis(result, tab)
+        result["tab"] = tab
+        return result
 
 
 @app.post("/agent")
