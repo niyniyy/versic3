@@ -8,6 +8,26 @@ CKPT = os.getenv(
     "CRNN_CKPT",
     os.getenv("VERSIC_CRNN_CKPT", str(Path.home() / "versic3" / "models" / "crnn_best.pt")),
 )
+HF_REPO_ID = os.getenv("CRNN_REPO_ID", "").strip()
+HF_FILENAME = os.getenv("CRNN_FILENAME", "crnn_best.pt").strip()
+
+
+def _checkpoint_path() -> str:
+    if Path(CKPT).is_file():
+        return CKPT
+    if HF_REPO_ID:
+        from huggingface_hub import hf_hub_download
+
+        return hf_hub_download(
+            repo_id=HF_REPO_ID,
+            filename=HF_FILENAME,
+            repo_type="model",
+            token=os.getenv("HF_TOKEN") or None,
+        )
+    raise RuntimeError(
+        f"The CRNN checkpoint was not found at {CKPT}, and CRNN_REPO_ID is not configured. "
+        "Set CRNN_CKPT to a local checkpoint path or CRNN_REPO_ID to a Hugging Face model repo."
+    )
 
 
 def _load():
@@ -15,11 +35,8 @@ def _load():
     if _MODEL is None:
         import torch
         from crnn.model import load_model
-        if not Path(CKPT).exists():
-            raise RuntimeError(f"The CRNN model file was not found at {CKPT}. Train it first, or run the server "
-                               "with VERSIC_MODEL=basic_pitch.")
         dev = "cuda" if torch.cuda.is_available() else "cpu"
-        _MODEL = (load_model(CKPT, dev), dev)
+        _MODEL = (load_model(_checkpoint_path(), dev), dev)
     return _MODEL
 
 
