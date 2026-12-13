@@ -31,7 +31,7 @@ npm run dev
 
 Open `http://localhost:3000`. Upload a WAV, MP3, FLAC, or OGG on **Analyse**, then open **Ask Versic** and select that analysis to use the agent and inspect its trace. The agent works without an API key in `offline-policy` mode. Set `GEMINI_API_KEY` or `OPENAI_API_KEY` in the backend environment to enable model-driven tool selection.
 
-The alternative Streamlit entry point is `streamlit run streamlit_app.py`; its agent section can be tried with a synthetic example without first uploading audio.
+`streamlit run streamlit_app.py` is an alternate interface, and `agent_demo/app.py` is a small synthetic agent-only sample. Neither is the complete app deployment; the full project is the Next.js + FastAPI setup above.
 
 ## Tests and agent demo
 
@@ -66,32 +66,19 @@ Copy `.env.example` for local backend settings. Never commit `.env`, `.env.local
 
 Open [`notebooks/versic3_crnn_colab.ipynb`](notebooks/versic3_crnn_colab.ipynb) in Google Colab, select a T4 GPU runtime, and run each cell in order. The notebook verifies 52 Guitar-TECHS audio/MIDI pairs, preprocesses the data, runs a P1-only smoke test and 4,000-step training, then evaluates the held-out P2 set once. Checkpoints and logs are saved to `MyDrive/versic3_models`; the notebook has separate optional cells to download each artifact or upload the checkpoint directly from Drive to a private Hugging Face model repo.
 
-The app's default local checkpoint path is `~/versic3/models/crnn_best.pt`. For a local checkout, copy the downloaded checkpoint to that path, or set `CRNN_CKPT` to wherever you saved it. For a cloud app without model storage, use the notebook's optional private Hugging Face upload cell, then set `CRNN_REPO_ID=yourname/versic3-crnn`, `HF_TOKEN` (a read token), and `VERSIC_MODEL=crnn` in the hosting platform's secret settings. Streamlit downloads and caches the model on first analysis; `/health` reports that the remote model is configured. Keep the repo private and never put the Hugging Face token in Git or a `NEXT_PUBLIC_*` variable.
-
-### Streamlit Community Cloud + private checkpoint
-
-1. In Streamlit Community Cloud, deploy this repo's `main` branch with `streamlit_app.py` as the app file. The dependency install and app run happen on Streamlit's hosted machine, not your local device.
-2. In Google Colab, run the notebook's optional private Hugging Face upload cells. Create/enter a Hugging Face **write** token only in the hidden prompt; the notebook creates a private model repo and uploads the checkpoint directly from Drive.
-3. In Hugging Face, create a separate **read** token scoped to that private model repo. In the Streamlit app settings, open **Secrets** and add:
-
-   ```toml
-   VERSIC_MODEL = "crnn"
-   CRNN_REPO_ID = "your-huggingface-name/versic3-crnn"
-   CRNN_FILENAME = "crnn_best.pt"
-   HF_TOKEN = "hf_your_read_token"
-   ```
-
-4. Reboot/redeploy the Streamlit app. It should show the CRNN option; choose it for analysis. The first transcription downloads/caches the checkpoint from Hugging Face. Never add the token or checkpoint to GitHub. If the private repo or token is unavailable, the configured model download reports an error; remove `VERSIC_MODEL` or set it to `basic_pitch` to use the fallback.
-
 ## Deployment
 
-The app is prepared for a separate FastAPI backend and Next.js frontend deployment:
+The **complete application** is the Next.js frontend in `frontend/` and the FastAPI/music-analysis/agent backend in `backend/`. Deploy these as separate services. Do not select `streamlit_app.py` or `agent_demo/app.py` when deploying the full application; those are alternate demos, not the complete frontend.
 
-1. Deploy the repository's `render.yaml` as a Render Blueprint. Set `FRONTEND_ORIGINS` to the exact Vercel site origin. Add at most one LLM key in the Render environment if desired.
-2. Import this repository into Vercel with the **Root Directory** set to `frontend`. Set `NEXT_PUBLIC_API_URL` to the Render service URL (no trailing slash), then redeploy.
-3. Check `https://<your-render-service>/health`, then test upload and agent trace from the Vercel site.
+1. **Backend on Render:** sign in to Render, choose **New → Blueprint**, and connect this GitHub repo on `main`. Render reads `render.yaml`, installs the API dependencies with CPU-only PyTorch, and starts `backend.main`. Copy the backend URL when it finishes deploying.
+2. **Frontend on Vercel:** import the same repo, set **Root Directory** to `frontend`, choose Next.js, and add `NEXT_PUBLIC_API_URL` equal to the Render backend URL (no trailing slash). Deploy and copy the frontend URL.
+3. In Render's backend environment settings, set `FRONTEND_ORIGINS` to the exact Vercel origin (for example `https://versic3.vercel.app`, no path or trailing slash), then restart/redeploy the backend.
+4. **Use your trained model:** upload the Colab checkpoint directly from Drive to a private Hugging Face model repo using the notebook's optional upload cell. Add `VERSIC_MODEL=crnn`, `CRNN_REPO_ID=yourname/versic3-crnn`, `CRNN_FILENAME=crnn_best.pt`, and `HF_TOKEN` (read access token) in Render's environment settings. Redeploy and confirm `/health` reports `transcriber.active` as `crnn`. Until then, the blueprint uses Basic Pitch.
+5. Open the Vercel site, analyze a recording from **Analyse** or **Song Analyser**, then open **Ask Versic** and select that analysis to see the agent response and trace.
 
-**Deployment links:** not deployed yet. This session has no Render/Vercel credentials, so no public service URLs can be created or verified here. Render's free local filesystem is ephemeral: uploaded temp files are deleted after processing, and SQLite analysis history may be lost on redeploy or instance replacement. Use persistent storage/a managed database if history must survive.
+Add `GEMINI_API_KEY` or `OPENAI_API_KEY` only in Render's backend secrets if you want LLM-backed agent decisions; the agent works without them using its offline policy. Never expose backend secrets in Vercel `NEXT_PUBLIC_*` variables or GitHub.
+
+**Deployment status:** not deployed yet; deployment requires signing into Render and Vercel and connecting this repo. I cannot authenticate to those accounts for you. Render's free filesystem is ephemeral: temporary uploads are removed and SQLite analysis history can disappear after restarts/redeploys. Audio transcription is CPU/memory intensive, and free instances may sleep or hit resource limits; use an appropriate instance size for a reliable live demo.
 
 ## Known limitations and evaluation
 
