@@ -338,7 +338,8 @@ def run_agent(question, analysis, index, llm=None):
         try:
             res = call_tool(name, args, analysis, index)
             tool_log.append((name, res))
-            trace.append({"step": step, "action": "tool", "name": name, "args": args, "ok": True})
+            trace.append({"step": step, "action": "tool", "name": name, "args": args,
+                          "result": res, "ok": True})
             history.append(f"OBSERVATION from {name}: <<DATA {json.dumps(res)[:3000]} DATA>>")
             return True
         except ToolError as e:

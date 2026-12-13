@@ -1,8 +1,9 @@
 fastapi
+streamlit
 uvicorn[standard]
 python-multipart
 librosa
-numpy
+numpy>=1.26,<2
 scipy
 soundfile
 pretty_midi
