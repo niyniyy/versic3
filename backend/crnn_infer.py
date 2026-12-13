@@ -17,13 +17,20 @@ def _checkpoint_path() -> str:
         return CKPT
     if HF_REPO_ID:
         from huggingface_hub import hf_hub_download
+        from huggingface_hub.utils import HfHubHTTPError
 
-        return hf_hub_download(
-            repo_id=HF_REPO_ID,
-            filename=HF_FILENAME,
-            repo_type="model",
-            token=os.getenv("HF_TOKEN") or None,
-        )
+        try:
+            return hf_hub_download(
+                repo_id=HF_REPO_ID,
+                filename=HF_FILENAME,
+                repo_type="model",
+                token=os.getenv("HF_TOKEN") or None,
+            )
+        except HfHubHTTPError as error:
+            raise RuntimeError(
+                f"Could not download {HF_FILENAME} from Hugging Face model repo "
+                f"{HF_REPO_ID}: {error}"
+            ) from error
     raise RuntimeError(
         f"The CRNN checkpoint was not found at {CKPT}, and CRNN_REPO_ID is not configured. "
         "Set CRNN_CKPT to a local checkpoint path or CRNN_REPO_ID to a Hugging Face model repo."

@@ -53,6 +53,9 @@ Copy `.env.example` for local backend settings. Never commit `.env`, `.env.local
 | `GEMINI_MODEL` / `OPENAI_MODEL` | Optional model names; defaults are set in `backend/rag.py`. |
 | `VERSIC_MODEL` | `crnn` or `basic_pitch`. Defaults to CRNN, with automatic Basic Pitch fallback if its checkpoint is absent. |
 | `CRNN_CKPT` | Path to a locally supplied `crnn_best.pt`; defaults to `~/versic3/models/crnn_best.pt`. The legacy `VERSIC_CRNN_CKPT` is accepted if `CRNN_CKPT` is unset. |
+| `CRNN_REPO_ID` | Optional Hugging Face model repo ID, such as `yourname/versic3-crnn`; use for a private cloud-hosted checkpoint instead of copying the file onto the app host. |
+| `CRNN_FILENAME` | Filename inside the Hugging Face model repo; defaults to `crnn_best.pt`. |
+| `HF_TOKEN` | Optional Hugging Face read token for downloading a private model. Store it only in the deployment platform's secret settings. |
 | `VERSIC_DB` | Optional SQLite path. Hosted local disks may be ephemeral. |
 | `FRONTEND_ORIGINS` | Comma-separated allowed browser origins for FastAPI CORS. |
 | `NEXT_PUBLIC_API_URL` | FastAPI base URL used by the Next.js frontend; set in `frontend/.env.local` locally and in Vercel for production. |
@@ -61,9 +64,24 @@ Copy `.env.example` for local backend settings. Never commit `.env`, `.env.local
 
 ## Retrain the CRNN on Colab
 
-Open [`notebooks/versic3_crnn_colab.ipynb`](notebooks/versic3_crnn_colab.ipynb) in Google Colab, select a T4 GPU runtime, and run each cell in order. The notebook verifies 52 Guitar-TECHS audio/MIDI pairs, preprocesses the data, runs a P1-only smoke test and 4,000-step training, then evaluates the held-out P2 set once. Checkpoints and logs are saved to `MyDrive/versic3_models`; the notebook also downloads `crnn_best.pt`, `crnn_results.csv`, and `train_log.csv` to your computer.
+Open [`notebooks/versic3_crnn_colab.ipynb`](notebooks/versic3_crnn_colab.ipynb) in Google Colab, select a T4 GPU runtime, and run each cell in order. The notebook verifies 52 Guitar-TECHS audio/MIDI pairs, preprocesses the data, runs a P1-only smoke test and 4,000-step training, then evaluates the held-out P2 set once. Checkpoints and logs are saved to `MyDrive/versic3_models`; the notebook has separate optional cells to download each artifact or upload the checkpoint directly from Drive to a private Hugging Face model repo.
 
-The app's default checkpoint path is `~/versic3/models/crnn_best.pt`. For a local checkout, copy the downloaded checkpoint to that path, or set `CRNN_CKPT` to wherever you saved it, and set `VERSIC_MODEL=crnn`. Verify `/health` says `transcriber.active` is `crnn`. On Render or another host, upload the checkpoint to persistent storage and set the environment variable to that host's actual path.
+The app's default local checkpoint path is `~/versic3/models/crnn_best.pt`. For a local checkout, copy the downloaded checkpoint to that path, or set `CRNN_CKPT` to wherever you saved it. For a cloud app without model storage, use the notebook's optional private Hugging Face upload cell, then set `CRNN_REPO_ID=yourname/versic3-crnn`, `HF_TOKEN` (a read token), and `VERSIC_MODEL=crnn` in the hosting platform's secret settings. Streamlit downloads and caches the model on first analysis; `/health` reports that the remote model is configured. Keep the repo private and never put the Hugging Face token in Git or a `NEXT_PUBLIC_*` variable.
+
+### Streamlit Community Cloud + private checkpoint
+
+1. In Streamlit Community Cloud, deploy this repo's `main` branch with `streamlit_app.py` as the app file. The dependency install and app run happen on Streamlit's hosted machine, not your local device.
+2. In Google Colab, run the notebook's optional private Hugging Face upload cells. Create/enter a Hugging Face **write** token only in the hidden prompt; the notebook creates a private model repo and uploads the checkpoint directly from Drive.
+3. In Hugging Face, create a separate **read** token scoped to that private model repo. In the Streamlit app settings, open **Secrets** and add:
+
+   ```toml
+   VERSIC_MODEL = "crnn"
+   CRNN_REPO_ID = "your-huggingface-name/versic3-crnn"
+   CRNN_FILENAME = "crnn_best.pt"
+   HF_TOKEN = "hf_your_read_token"
+   ```
+
+4. Reboot/redeploy the Streamlit app. It should show the CRNN option; choose it for analysis. The first transcription downloads/caches the checkpoint from Hugging Face. Never add the token or checkpoint to GitHub. If the private repo or token is unavailable, the configured model download reports an error; remove `VERSIC_MODEL` or set it to `basic_pitch` to use the fallback.
 
 ## Deployment
 

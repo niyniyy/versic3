@@ -17,3 +17,4 @@ yt-dlp
 imageio-ffmpeg
 pytest
 httpx
+huggingface_hub
