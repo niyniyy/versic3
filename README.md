@@ -31,11 +31,10 @@ npm run dev
 
 Open `http://localhost:3000`. Upload a WAV, MP3, FLAC, or OGG on **Analyse**, then open **Ask Versic** and select that analysis to use the agent and inspect its trace. The agent works without an API key in `offline-policy` mode. Set `GEMINI_API_KEY` or `OPENAI_API_KEY` in the backend environment to enable model-driven tool selection.
 
-`streamlit run streamlit_app.py` is an alternate interface, and `agent_demo/app.py` is a small synthetic agent-only sample. Neither is the complete app deployment; the full project is the Next.js + FastAPI setup above.
-
 ## Tests and agent demo
 
 ```bash
+python -m pip install -r requirements-dev.txt
 python -m pytest -q
 python -m scripts.demo_agent
 ```
@@ -68,7 +67,7 @@ Open [`notebooks/versic3_crnn_colab.ipynb`](notebooks/versic3_crnn_colab.ipynb) 
 
 ## Deployment
 
-The **complete application** is the Next.js frontend in `frontend/` and the FastAPI/music-analysis/agent backend in `backend/`. Deploy these as separate services. Do not select `streamlit_app.py` or `agent_demo/app.py` when deploying the full application; those are alternate demos, not the complete frontend.
+The **complete application** is the Next.js frontend in `frontend/` and the FastAPI/music-analysis/agent backend in `backend/`. Deploy these as separate services.
 
 1. **Backend on Render:** sign in to Render, choose **New → Blueprint**, and connect this GitHub repo on `main`. Render reads `render.yaml`, installs the API dependencies with CPU-only PyTorch, and starts `backend.main`. Copy the backend URL when it finishes deploying.
 2. **Frontend on Vercel:** import the same repo, set **Root Directory** to `frontend`, choose Next.js, and add `NEXT_PUBLIC_API_URL` equal to the Render backend URL (no trailing slash). Deploy and copy the frontend URL.
