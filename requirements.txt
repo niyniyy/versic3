@@ -1,4 +1,5 @@
 fastapi
+streamlit
 uvicorn[standard]
 python-multipart
 librosa
