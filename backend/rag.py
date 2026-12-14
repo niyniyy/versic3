@@ -151,7 +151,7 @@ def env_llm():
     """Return an optional LLM callable if GEMINI_API_KEY or OPENAI_API_KEY is set, else None."""
     gem_key = os.getenv("GEMINI_API_KEY")
     if gem_key:
-        model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+        model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip().removeprefix("models/")
 
         def _call_gemini(prompt: str) -> str:
             r = httpx.post(
