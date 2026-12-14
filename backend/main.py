@@ -8,6 +8,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import db
+from .agent import run_agent
 from .checks import UploadError, check_media_upload, check_upload
 from .pipeline import run
 from .agent import run_agent
