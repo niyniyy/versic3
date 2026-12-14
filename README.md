@@ -2,9 +2,8 @@
 
 Versic turns a guitar recording into notes, a key and scale, a playable tab, and answers to questions about what was played.
 
-**Author:** Hariniy Gunaseelan (PRN 230200014), Sai University, Chennai
-**Course:** Mini Project (CDS 421)
-**Faculty guide:** Dr. Ashok Chandrasekaran
+**Author:** Hariniy Gunaseelan
+
 
 ## What it does
 
