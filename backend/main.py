@@ -9,6 +9,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import db
+from .agent import run_agent
 from .checks import UploadError, check_media_upload, check_upload
 from .media import MAX_ANALYSE_S, download_url_audio, extract_wav, probe_duration_s
 from .pipeline import run
@@ -184,3 +185,16 @@ def rebuild_tab(analysis_id: str, bpm: float = Form(..., ge=30, le=260)):
 def ask(question: str = Form(...), analysis_id: str = Form("")):
     a = db.get_analysis(analysis_id) if analysis_id else None
     return answer(question, a, INDEX, llm=env_llm())
+
+
+@app.post("/agent")
+def agent(question: str = Form(..., max_length=500), analysis_id: str = Form(...)):
+    """Tool-using agent: picks tools, checks its evidence, returns a grounded answer plus the trace."""
+    a = db.get_analysis(analysis_id)
+    if a is None:
+        raise HTTPException(status_code=404, detail="Analysis not found")
+    try:
+        llm = env_llm()
+    except Exception:
+        llm = None
+    return run_agent(question, a, INDEX, llm)

@@ -162,3 +162,38 @@ export interface AskResult {
   sources: string[];
   mode: "llm" | "offline";
 }
+
+export interface AgentClaim {
+  claim: string;
+  event_ids?: Array<string | number>;
+  tool?: string;
+  evidence?: string[];
+}
+
+export interface AgentAnswer {
+  observed: AgentClaim[];
+  inferred: AgentClaim[];
+  suggestions: string[];
+  limitations: string[];
+}
+
+export interface AgentTraceStep {
+  step: number;
+  action: string;
+  name?: string;
+  args?: unknown;
+  result?: unknown;
+  ok?: boolean;
+  error?: string;
+  problems?: string[];
+  validated?: boolean;
+}
+
+export interface AgentResult {
+  answer: AgentAnswer;
+  text: string;
+  trace: AgentTraceStep[];
+  tool_calls: number;
+  mode: "llm" | "fallback" | "offline-policy";
+  validated: boolean;
+}
