@@ -84,7 +84,7 @@ Copy `.env.example` to `.env` (backend) and `frontend/.env.example` to `frontend
 | `VERSIC_MODEL` | `crnn` or `basic_pitch` (`.env.example` defaults to `basic_pitch`; `crnn` falls back to Basic Pitch if no checkpoint is found). |
 | `CRNN_CKPT` | Path to a trained `crnn_best.pt` (default `./models/crnn_best.pt`). |
 | `GEMINI_API_KEY` / `OPENAI_API_KEY` | Optional. Enables LLM reasoning in Ask Versic. Without either key, the agent runs in validated `offline-policy` mode. |
-| `GEMINI_MODEL` / `OPENAI_MODEL` | Optional model names (defaults: `gemini-2.5-flash`, `gpt-4o-mini`). |
+| `GEMINI_MODEL` / `OPENAI_MODEL` | Optional model names (defaults: `gemini-3.5-flash-lite`, `gpt-4o-mini`). |
 | `VERSIC_DB` | Optional path to the SQLite database file (default `./data/versic.db`). |
 | `FRONTEND_ORIGINS` | Comma-separated browser origins allowed by CORS (e.g. `http://localhost:3000` or your deployed Vercel URL). |
 | `NEXT_PUBLIC_API_URL` | API base URL used by the frontend (default `http://127.0.0.1:8000`). |

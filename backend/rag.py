@@ -13,24 +13,26 @@ _WORD = re.compile(r"[a-z0-9#]+")
 
 
 def load_env(env_path: Path = ENV_PATH) -> None:
-    """Load key=value pairs from a local .env file without overriding real environment variables."""
+    """Load key=value pairs from a local .env file when the env var is unset or empty."""
     if not env_path.is_file():
         return
     try:
-        from dotenv import load_dotenv
-        load_dotenv(dotenv_path=env_path, override=False)
-        return
+        from dotenv import dotenv_values
+        values = dotenv_values(env_path)
     except ImportError:
-        pass
-    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, val = line.split("=", 1)
-        key = key.strip()
-        val = val.strip().strip('"').strip("'")
-        if key:
-            os.environ.setdefault(key, val)
+        values = {}
+        for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            key = key.strip()
+            val = val.strip().strip('"').strip("'")
+            if key:
+                values[key] = val
+    for key, val in values.items():
+        if key and val and not os.environ.get(key):
+            os.environ[key] = val
 
 
 def tokenize(text: str) -> list:
@@ -169,11 +171,14 @@ def _song_chunks(analysis: dict | None) -> list:
     return chunks
 
 
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+
 def agent_llm_info() -> dict:
     """Report active LLM configuration without exposing secret values."""
     load_env()
     if os.getenv("GEMINI_API_KEY"):
-        model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip().removeprefix("models/")
+        model = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip().removeprefix("models/")
         return {"llm_configured": True, "provider": "gemini", "model": model}
     if os.getenv("OPENAI_API_KEY"):
         model = os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip()
@@ -186,15 +191,24 @@ def env_llm():
     load_env()
     gem_key = os.getenv("GEMINI_API_KEY")
     if gem_key:
-        model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip().removeprefix("models/")
+        model = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip().removeprefix("models/")
 
         def _call_gemini(prompt: str) -> str:
+            headers = {"x-goog-api-key": gem_key}
+            payload = {"contents": [{"parts": [{"text": prompt}]}]}
             r = httpx.post(
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                params={"key": gem_key},
-                json={"contents": [{"parts": [{"text": prompt}]}]},
+                headers=headers,
+                json=payload,
                 timeout=25.0,
             )
+            if r.status_code == 404 and model != DEFAULT_GEMINI_MODEL:
+                r = httpx.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{DEFAULT_GEMINI_MODEL}:generateContent",
+                    headers=headers,
+                    json=payload,
+                    timeout=25.0,
+                )
             r.raise_for_status()
             return r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
 

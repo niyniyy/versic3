@@ -86,7 +86,7 @@ sequenceDiagram
 | --- | --- | --- |
 | **Backend API** | Python 3.11, FastAPI, Uvicorn | REST API (`/health`, `/demo/seed`, `/analyze`, `/song/analyze`, `/agent`, `/ask`) |
 | **Frontend UI** | Next.js 16.5, React 19, TypeScript | Interactive dashboards, Tab Studio, Fretboard, and Agent Console |
-| **Agent Reasoning** | Custom bounded loop (`backend/agent.py`), optional Gemini (`gemini-2.5-flash`) or OpenAI (`gpt-4o-mini`) via `httpx` | Autonomous tool selection, self-repair, and deterministic offline fallback |
+| **Agent Reasoning** | Custom bounded loop (`backend/agent.py`), optional Gemini (`gemini-3.5-flash-lite`) or OpenAI (`gpt-4o-mini`) via `httpx` | Autonomous tool selection, self-repair, and deterministic offline fallback |
 | **Knowledge Retrieval** | Custom BM25 ranker (`backend/rag.py`) over `knowledge/*.md` + dynamic song chunks | Grounded music-theory & song-background retrieval |
 | **Transcription Models** | Custom PyTorch CRNN (`crnn/`) + Spotify Basic Pitch `0.4.0` (`tensorflow==2.15.0`) | Polyphonic/guitar note onset & pitch transcription |
 | **Audio & MIR Analytics** | `librosa`, `scipy`, `numpy`, `pretty_midi`, `shazamio`, `yt-dlp`, `imageio-ffmpeg` | Key estimation, scale matching, Viterbi chord DP, tempo/HPSS/spectral analytics |

@@ -924,12 +924,14 @@ def run_agent(question, analysis, index, llm=None):
     for i, (name, args) in enumerate(offline_plan(question, has_analysis=has_analysis), 1):
         if name not in {n for n, _ in tool_log} and len(tool_log) < MAX_STEPS:
             do(name, args, 100 + i, thought=_OFFLINE_REASONS.get(name))
-    ans = offline_answer(
-        question,
-        tool_log,
+    had_rejection = any(t.get("action") == "final_rejected" for t in trace)
+    fallback_reason = (
         "The AI model's answer was rejected because it was not backed by tool evidence, "
-        "so this answer was built directly from the analysis.",
+        "so this answer was built directly from the analysis."
+        if had_rejection
+        else "The AI model request failed, so this answer was built directly from the analysis."
     )
+    ans = offline_answer(question, tool_log, fallback_reason)
     return {
         "answer": ans,
         "text": render(ans),
