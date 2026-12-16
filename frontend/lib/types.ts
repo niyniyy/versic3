@@ -181,6 +181,7 @@ export interface AgentTraceStep {
   step: number;
   action: string;
   name?: string;
+  thought?: string;
   args?: unknown;
   result?: unknown;
   ok?: boolean;
@@ -196,4 +197,23 @@ export interface AgentResult {
   tool_calls: number;
   mode: "llm" | "fallback" | "offline-policy";
   validated: boolean;
+}
+
+export interface HealthStatus {
+  ok: boolean;
+  chunks: number;
+  transcriber?: {
+    requested: string;
+    active: string;
+    fallback: boolean;
+    checkpoint?: string;
+    reason?: string;
+  };
+  agent?: {
+    llm_configured: boolean;
+    provider: "gemini" | "openai" | "offline-policy";
+    model: string | null;
+    max_steps: number;
+    tools: string[];
+  };
 }

@@ -35,8 +35,8 @@ export default function Home() {
           Record or upload guitar audio and inspect playable tabs, fretboard scale overlays, and pitch heatmaps.
         </div>
         <div className="card">
-          <h2>Ask Versic (RAG)</h2>
-          Ask questions grounded in your song&apos;s real analytics, chord movement, Wikipedia context, and theory notes.
+          <h2>Ask Versic (Agentic AI)</h2>
+          Ask a bounded, tool-using agent grounded in your recording&apos;s notes, chords, tabs, technique diagnostics, and theory library.
         </div>
         <div className="card">
           <h2>Journal</h2>

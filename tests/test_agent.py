@@ -127,3 +127,65 @@ def test_segment_question_does_not_pull_in_unrelated_theory():
     names = [n for n, _ in offline_plan("What happens from 1 to 2 seconds?")]
     assert names == ["get_analysis_summary", "inspect_segment"]
     assert "retrieve_theory" in [n for n, _ in offline_plan("Why is this a minor pentatonic scale?")]
+
+
+def test_find_note_appears_in_offline_answer_with_event_ids():
+    r = run_agent("Where is C4 played?", A, INDEX, None)
+    assert r["mode"] == "offline-policy" and r["validated"]
+    assert "C4 appears 2 time(s)" in r["text"]
+    assert any(c.get("tool") == "find_note" and set(c.get("event_ids", [])) == {"1", "5"} for c in r["answer"]["observed"])
+
+
+def test_song_chords_tab_technique_and_context_tools():
+    from backend.demo_data import build_demo_analyses
+
+    practice_demo, song_demo = build_demo_analyses()
+
+    r_chords = run_agent("What chord progression is in this song?", song_demo, INDEX, None)
+    assert r_chords["validated"] and "Am -> F -> C -> G" in r_chords["text"]
+
+    r_tab = run_agent("Inspect the guitar tab and fret range.", practice_demo, INDEX, None)
+    assert r_tab["validated"] and "standard tuning" in r_tab["text"]
+
+    r_tech = run_agent("What should I practice to improve my technique?", practice_demo, INDEX, None)
+    assert r_tech["validated"] and any(t["name"] == "inspect_technique" for t in r_tech["trace"])
+    assert r_tech["answer"]["suggestions"]
+
+    r_ctx = run_agent("Tell me about this song and its audio analytics.", song_demo, INDEX, None)
+    assert r_ctx["validated"] and "harmonic" in r_ctx["text"]
+
+
+def test_general_theory_mode_without_analysis():
+    r = run_agent("Why is A minor pentatonic related to C major pentatonic?", None, INDEX, None)
+    assert r["mode"] == "offline-policy" and r["validated"]
+    assert [t["name"] for t in r["trace"]] == ["retrieve_theory"]
+    assert "Minor pentatonic" in r["text"]
+
+    try:
+        call_tool("get_analysis_summary", {}, None, INDEX)
+        assert False, "expected ToolError without analysis"
+    except ToolError:
+        pass
+
+
+def test_llm_thought_and_technique_ids_validate():
+    from backend.demo_data import build_demo_analyses
+
+    practice_demo, _ = build_demo_analyses()
+    llm = scripted(
+        json.dumps({"action": "tool", "thought": "Check busiest burst and fret jumps", "name": "inspect_technique", "args": {}}),
+        json.dumps({
+            "action": "final",
+            "thought": "Cite observed burst note ids",
+            "answer": {
+                "observed": [{"claim": "Fast opening motif", "event_ids": ["0", "1"], "tool": "inspect_technique"}],
+                "inferred": [{"claim": "Uses A minor pentatonic positions", "evidence": ["inspect_technique"]}],
+                "suggestions": ["Practice with a metronome"],
+                "limitations": ["Synthetic demo"],
+            },
+        }),
+    )
+    r = run_agent("How is my technique?", practice_demo, INDEX, llm)
+    assert r["mode"] == "llm" and r["validated"]
+    assert r["trace"][0]["thought"] == "Check busiest burst and fret jumps"
+

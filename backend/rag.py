@@ -8,7 +8,29 @@ from pathlib import Path
 import httpx
 
 KNOWLEDGE_DIR = Path(__file__).resolve().parent.parent / "knowledge"
+ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
 _WORD = re.compile(r"[a-z0-9#]+")
+
+
+def load_env(env_path: Path = ENV_PATH) -> None:
+    """Load key=value pairs from a local .env file without overriding real environment variables."""
+    if not env_path.is_file():
+        return
+    try:
+        from dotenv import load_dotenv
+        load_dotenv(dotenv_path=env_path, override=False)
+        return
+    except ImportError:
+        pass
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip()
+        val = val.strip().strip('"').strip("'")
+        if key:
+            os.environ.setdefault(key, val)
 
 
 def tokenize(text: str) -> list:
@@ -147,8 +169,21 @@ def _song_chunks(analysis: dict | None) -> list:
     return chunks
 
 
+def agent_llm_info() -> dict:
+    """Report active LLM configuration without exposing secret values."""
+    load_env()
+    if os.getenv("GEMINI_API_KEY"):
+        model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip().removeprefix("models/")
+        return {"llm_configured": True, "provider": "gemini", "model": model}
+    if os.getenv("OPENAI_API_KEY"):
+        model = os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip()
+        return {"llm_configured": True, "provider": "openai", "model": model}
+    return {"llm_configured": False, "provider": "offline-policy", "model": None}
+
+
 def env_llm():
     """Return an optional LLM callable if GEMINI_API_KEY or OPENAI_API_KEY is set, else None."""
+    load_env()
     gem_key = os.getenv("GEMINI_API_KEY")
     if gem_key:
         model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip().removeprefix("models/")
@@ -158,7 +193,7 @@ def env_llm():
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                 params={"key": gem_key},
                 json={"contents": [{"parts": [{"text": prompt}]}]},
-                timeout=15.0,
+                timeout=25.0,
             )
             r.raise_for_status()
             return r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
@@ -174,7 +209,7 @@ def env_llm():
                 "https://api.openai.com/v1/chat/completions",
                 headers={"Authorization": f"Bearer {oai_key}"},
                 json={"model": model, "messages": [{"role": "user", "content": prompt}]},
-                timeout=15.0,
+                timeout=25.0,
             )
             r.raise_for_status()
             return r.json()["choices"][0]["message"]["content"].strip()
@@ -184,14 +219,22 @@ def env_llm():
     return None
 
 
+def search_with_analysis(query: str, analysis: dict | None, index: BM25 | None, k: int = 3) -> list:
+    """Search static knowledge/*.md chunks plus dynamic per-song Wikipedia/chord chunks."""
+    base_chunks = index.chunks if index is not None else []
+    dyn_chunks = _song_chunks(analysis)
+    if dyn_chunks and index is not None:
+        merged_index = BM25(base_chunks + dyn_chunks, k1=index.k1, b=index.b)
+        return merged_index.search(query, k)
+    if dyn_chunks:
+        return BM25(dyn_chunks).search(query, k)
+    return index.search(query, k) if index is not None else []
+
+
 def answer(question: str, analysis: dict | None, index: BM25, llm=None) -> dict:
     """llm: optional callable(prompt)->str. Without it, a grounded offline RAG answer is returned."""
     dyn_chunks = _song_chunks(analysis)
-    if dyn_chunks:
-        merged_index = BM25(index.chunks + dyn_chunks, k1=index.k1, b=index.b)
-        hits = merged_index.search(question, 4)
-    else:
-        hits = index.search(question, 3)
+    hits = search_with_analysis(question, analysis, index, 4 if dyn_chunks else 3)
 
     ev = evidence(analysis) if analysis else []
     sources = sorted({h["source"] for h in hits})

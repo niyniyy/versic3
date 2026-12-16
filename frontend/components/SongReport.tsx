@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ask } from "@/lib/api";
-import type { Analysis, AskResult } from "@/lib/types";
+import { askAgent } from "@/lib/api";
+import type { AgentResult, Analysis } from "@/lib/types";
+import AgentResponse from "./AgentResponse";
 import ChromaHeatmap from "./ChromaHeatmap";
 import Fretboard from "./Fretboard";
 import PitchChart from "./PitchChart";
@@ -36,7 +37,7 @@ export default function SongReport({ a }: { a: Analysis }) {
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [askErr, setAskErr] = useState<string | null>(null);
-  const [turns, setTurns] = useState<{ q: string; r: AskResult }[]>([]);
+  const [turns, setTurns] = useState<{ q: string; r: AgentResult }[]>([]);
 
   async function sendQuestion(text: string) {
     const clean = text.trim();
@@ -44,7 +45,7 @@ export default function SongReport({ a }: { a: Analysis }) {
     setBusy(true);
     setAskErr(null);
     try {
-      const r = await ask(clean, a.analysis_id);
+      const r = await askAgent(clean, a.analysis_id);
       setTurns((prev) => [{ q: clean, r }, ...prev]);
       setQ("");
     } catch (e) {
@@ -256,11 +257,11 @@ export default function SongReport({ a }: { a: Analysis }) {
         </div>
       )}
 
-      {/* Inline RAG Assistant for the Analysed Song */}
+      {/* Inline Agentic Assistant for the Analysed Song */}
       <div className="card">
-        <h2>Ask Versic About This Song (RAG)</h2>
+        <h2>Ask Versic About This Song (Agentic AI)</h2>
         <p style={{ fontSize: 14, marginTop: 0 }}>
-          Answers are grounded in this song&apos;s audio analytics, chords, Wikipedia context, and music-theory notes.
+          The bounded Versic agent calls read-only analysis tools, checks every claim against evidence, and exposes its tool trace.
         </p>
         <div className="chips">
           {SONG_QUESTIONS.map((item) => (
@@ -272,19 +273,17 @@ export default function SongReport({ a }: { a: Analysis }) {
             type="text"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Ask about this song's key, chords, soloing scale, or history"
+            placeholder="Ask the agent about this song's key, chords, soloing scale, or history"
             style={{ flex: 1 }}
+            maxLength={500}
           />
-          <button type="submit" disabled={busy || !q.trim()}>{busy ? "Thinking..." : "Ask"}</button>
+          <button type="submit" disabled={busy || !q.trim()}>{busy ? "Reasoning..." : "Ask Agent"}</button>
         </form>
         {askErr && <div className="card error" style={{ marginTop: 10 }}>{askErr}</div>}
         {turns.map((t, idx) => (
           <div key={idx} className="card" style={{ background: "var(--milk)" }}>
             <b>{t.q}</b>
-            <p style={{ whiteSpace: "pre-wrap", marginBottom: 6 }}>{t.r.answer}</p>
-            <div style={{ fontSize: 12, opacity: 0.8 }}>
-              Sources: {t.r.sources.length ? t.r.sources.join(", ") : "analysis"} &middot; mode: {t.r.mode}
-            </div>
+            <AgentResponse result={t.r} />
           </div>
         ))}
       </div>

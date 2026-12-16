@@ -8,19 +8,23 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import db
-from .agent import run_agent
+from .agent import MAX_STEPS, TOOLS, run_agent
 from .checks import UploadError, check_media_upload, check_upload
-from .pipeline import run
-from .agent import run_agent
+from .demo_data import build_demo_analyses
 from .media import download_url_audio, extract_wav
+from .pipeline import run
 from .rag import BM25, answer, load_chunks
 from .song_analytics import analyse_song_audio
 from .song_info import identify_and_enrich
 try:
-    from .rag import env_llm
+    from .rag import agent_llm_info, env_llm, load_env
 except ImportError:          # the minimal rag.py has no model hook
     env_llm = lambda: None
+    load_env = lambda: None
+    agent_llm_info = lambda: {"llm_configured": False, "provider": "offline-policy", "model": None}
 from .tabdata import build_tab
+
+load_env()
 
 INDEX = None
 MAX_BYTES = 40 * 1024 * 1024
@@ -94,6 +98,11 @@ def health():
         "ok": True,
         "chunks": len(INDEX.chunks) if INDEX else 0,
         "transcriber": transcriber,
+        "agent": {
+            **agent_llm_info(),
+            "max_steps": MAX_STEPS,
+            "tools": list(TOOLS.keys()),
+        },
     }
 
 
@@ -150,7 +159,11 @@ def rebuild_tab(analysis_id: str, bpm: float = Form(..., ge=30, le=260)):
 @app.post("/ask")
 def ask(question: str = Form(...), analysis_id: str = Form("")):
     a = db.get_analysis(analysis_id) if analysis_id else None
-    return answer(question, a, INDEX)
+    try:
+        llm = env_llm()
+    except Exception:
+        llm = None
+    return answer(question, a, INDEX, llm)
 
 
 @app.post("/song/analyze")
@@ -198,11 +211,28 @@ async def analyze_song(
         return result
 
 
+@app.post("/demo/seed")
+def seed_demo_analyses():
+    """Seed built-in practice and song demo analyses so evaluators can test the agent immediately."""
+    existing = {item.get("filename"): item["analysis_id"] for item in db.list_analyses(limit=100)}
+    seeded_ids = []
+    for demo in build_demo_analyses():
+        fname = demo.get("filename")
+        if fname in existing:
+            seeded_ids.append(existing[fname])
+            continue
+        tab = demo.pop("tab")
+        aid = db.save_analysis(demo, tab)
+        seeded_ids.append(aid)
+    return {"seeded_ids": seeded_ids, "items": db.list_analyses()}
+
+
 @app.post("/agent")
-def agent(question: str = Form(..., max_length=500), analysis_id: str = Form(...)):
+def agent(question: str = Form(..., max_length=500), analysis_id: str = Form("")):
     """Tool-using agent: picks tools, checks its evidence, returns a grounded answer plus the trace."""
-    a = db.get_analysis(analysis_id)
-    if a is None:
+    aid = analysis_id.strip()
+    a = db.get_analysis(aid) if aid else None
+    if aid and a is None:
         raise HTTPException(status_code=404, detail="Analysis not found")
     try:
         llm = env_llm()

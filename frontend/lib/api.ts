@@ -1,4 +1,4 @@
-import type { AgentResult, Analysis, AnalysisSummary, AskResult, Instrument, TabData } from "./types";
+import type { AgentResult, Analysis, AnalysisSummary, AskResult, HealthStatus, Instrument, TabData } from "./types";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
 
@@ -150,6 +150,28 @@ export async function askAgent(question: string, analysisId: string): Promise<Ag
   let res: Response;
   try {
     res = await fetch(`${API_URL}/agent`, { method: "POST", body: form });
+  } catch {
+    throw new Error(UNREACHABLE);
+  }
+  if (!res.ok) throw new Error(messageFrom(res.status, await res.text()));
+  return res.json();
+}
+
+export async function getHealth(): Promise<HealthStatus> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/health`);
+  } catch {
+    throw new Error(UNREACHABLE);
+  }
+  if (!res.ok) throw new Error(messageFrom(res.status, await res.text()));
+  return res.json();
+}
+
+export async function seedDemos(): Promise<{ seeded_ids: string[]; items: AnalysisSummary[] }> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/demo/seed`, { method: "POST" });
   } catch {
     throw new Error(UNREACHABLE);
   }

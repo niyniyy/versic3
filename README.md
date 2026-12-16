@@ -1,120 +1,129 @@
-# Versic
+# Versic — Agentic AI Guitar & Song Analysis Assistant
 
-Versic turns a guitar recording into notes, a key and scale, a playable tab, and answers to questions about what was played.
+Versic turns a guitar recording or full song into transcribed notes, key and scale estimates, chord progressions, playable guitar tabs, and evidence-grounded explanations from a bounded, tool-using AI agent.
 
-**Author:** Hariniy Gunaseelan
+**Author:** Hariniy Gunaseelan  
+**Course:** Agentic AI & Autonomous Intelligence — Final Project  
+**Team / Roll Number:** *(Single-author project; add roll number / team table here before final submission if required)*
 
+> Detailed academic & technical documentation: [docs/PROJECT_DOCUMENTATION.md](docs/PROJECT_DOCUMENTATION.md)  
+> Video demonstration walkthrough: [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md)
+
+---
 
 ## What it does
 
-1. Upload a guitar recording (WAV, MP3, FLAC or OGG).
-2. A CRNN trained on guitar data transcribes it into notes. If no trained model is available, the pretrained Basic Pitch model is used as a fallback.
-3. Versic estimates the key, scale, tempo and chroma, and builds a chord-aware guitar tab.
-4. Ask Versic answers questions using a small music-theory library and quotes numbers from your own analysis.
-5. The Song Analyser identifies a track and fetches background information.
+1. **Practice Analysis (`/analyse`)**: Upload a guitar recording (WAV, MP3, FLAC, or OGG). A custom PyTorch CRNN (with a Basic Pitch fallback) transcribes notes, estimates key, scale, tempo, and chroma, and builds a playable tab.
+2. **Song Analyser (`/song`)**: Upload audio/video or paste a media URL to identify the track, extract chord progressions and Roman numerals, compute audio/production analytics, and fetch Wikipedia/MusicBrainz background.
+3. **Tab Studio (`/tab`) & Journal (`/journal`)**: Inspect and re-time guitar tabs and review saved analyses stored in SQLite.
+4. **Ask Versic — Bounded Agentic AI (`/ask` & inline in `/song`)**: A tool-using agent inspects the analysed recording via 9 read-only tools, retrieves music theory and song context via BM25, verifies every claim against real tool evidence, and exposes its full decision trace.
 
-Pages: Home, Analyse, Tab Studio, Journal, Ask Versic, Song Analyser.
+---
 
-## Architecture
+## Agentic AI Architecture
 
-- **Frontend:** Next.js 16, React 19, TypeScript (`frontend/`)
-- **Backend:** Python 3.11, FastAPI, SQLite (`backend/`)
-- **Transcription:** custom CRNN in PyTorch (`crnn/`, `backend/crnn_infer.py`), with a Basic Pitch fallback (`backend/transcribe.py`)
-- **Analysis:** key, scale, tempo and chroma (`backend/theory.py`); chord-aware string and fret placement (`backend/fretting.py`, `backend/tabdata.py`)
-- **Retrieval:** BM25 over the markdown library in `knowledge/` (`backend/rag.py`)
+Versic separates **signal perception** (audio transcription and theory analysis) from **agentic reasoning** (`backend/agent.py`):
 
-API routes: `GET /health`, `POST /analyze`, `POST /song/analyze`, `GET /analyses`, `GET /analysis/{id}`, `POST /analysis/{id}/tab`, `POST /ask`.
+- **Bounded ReAct-style Loop (`MAX_STEPS = 5`)**: When `GEMINI_API_KEY` or `OPENAI_API_KEY` is configured, the LLM iteratively selects read-only tools, observes sanitized tool output (`<<DATA ... DATA>>`), and synthesizes a structured JSON answer (`observed`, `inferred`, `suggestions`, `limitations`).
+- **9 Read-Only, Schema-Validated Tools**:
+  - `get_analysis_summary` — overall key, scale, tempo, chord progression, tab overview, and warnings
+  - `inspect_segment(start_s, end_s)` — notes (with IDs, times, string/fret) and active chords in a bounded window (`<= 30 s`)
+  - `find_note(name)` — all occurrences and fretboard positions of a note or pitch class
+  - `compare_key_hypotheses` — candidate key correlations and relative major/minor ambiguity
+  - `inspect_chords` — chord progression, Roman numerals, top chord shares, and timeline
+  - `inspect_tab` — tuning, BPM, measure count, fret range, string counts, and opening measures
+  - `inspect_technique` — busiest 2-second burst, largest fret jumps, string skips, and out-of-scale notes
+  - `get_song_context` — song metadata, Wikipedia summaries, and production analytics (harmonic/percussive ratio, brightness, dynamic range)
+  - `retrieve_theory(query)` — BM25 search over `knowledge/*.md` plus per-song context chunks
+- **Grounding Validator & Self-Repair**: `validate_answer()` checks that every `observed` claim cites actual note IDs returned by a tool (or a tool actually called) and every `inferred` claim cites a called tool or retrieved source. Unverified answers are rejected once for LLM self-repair, then safely replaced by the deterministic `offline-policy` fallback.
+- **Zero-Key Offline Policy**: Without an API key, `offline_plan()` and `offline_answer()` deterministically select tools, execute them, and produce a validated answer with the full decision trace.
 
-### How the CRNN works
+API routes: `GET /health`, `POST /demo/seed`, `POST /analyze`, `POST /song/analyze`, `GET /analyses`, `GET /analysis/{id}`, `POST /analysis/{id}/tab`, `POST /ask`, `POST /agent`.
 
-Audio is resampled to mono 22,050 Hz and converted to a constant-Q spectrogram (147 bins, 3 per semitone, E2 to E6, hop 512). Three convolutional layers and a two-layer bidirectional GRU feed two output heads: one predicts whether each of 49 pitches is sounding, the other whether a note starts. The outputs are decoded into notes (onset threshold 0.5, frame threshold 0.4, minimum length 60 ms).
+---
 
 ## Run locally
 
-Requires **Python 3.11** (newer versions such as 3.14 fail to install some pinned packages) and **Node.js 20.9 or newer**.
+Requires **Python 3.11** (newer versions such as 3.14 fail to install some pinned packages like TensorFlow 2.15) and **Node.js 20.9 or newer**.
 
-Backend:
+### 1. Backend (Terminal 1)
 
-```bash
-python3.11 -m venv .venv
-source .venv/bin/activate          # Windows PowerShell: .venv\Scripts\Activate.ps1
+```powershell
+py -3.11 -m venv .venv
+.venv\Scripts\Activate.ps1          # macOS/Linux: source .venv/bin/activate
 python -m pip install -r requirements.txt
-cp .env.example .env               # Windows: copy .env.example .env
+copy .env.example .env               # macOS/Linux: cp .env.example .env
 uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Frontend (second terminal):
+### 2. Frontend (Terminal 2)
 
-```bash
+```powershell
 cd frontend
 npm ci
-cp .env.example .env.local         # Windows: copy .env.example .env.local
+copy .env.example .env.local         # macOS/Linux: cp .env.example .env.local
 npm run dev
 ```
 
-Open http://localhost:3000. The frontend runs on port **3000** and the API on port **8000**. `FRONTEND_ORIGINS` must be the frontend's address (`http://localhost:3000`), not the API's.
+Open **http://localhost:3000**. Go to **Ask Versic** (`/ask`) and click **Load Sample Demos** to test the Agent immediately on a built-in guitar riff and song progression, or upload your own recording on **Practice** (`/analyse`) or **Song Analyser** (`/song`).
 
-Upload a recording on **Analyse**, then open **Tab Studio** or **Ask Versic** for that analysis.
+### 3. CLI Agent Demo (No server or API key required)
+
+```bash
+python -m scripts.demo_agent
+```
+
+---
 
 ## Environment variables
 
-Copy `.env.example` and set values locally. Never commit `.env`, `.env.local` or API keys.
+Copy `.env.example` to `.env` (backend) and `frontend/.env.example` to `frontend/.env.local`. **Never commit `.env`, `.env.local`, or personal API keys.** The backend automatically loads `.env` at startup without overriding shell/cloud environment variables.
 
 | Variable | Purpose |
 | --- | --- |
-| `VERSIC_MODEL` | `crnn` or `basic_pitch`. Defaults to `crnn`, with an automatic Basic Pitch fallback if no checkpoint is found. |
-| `CRNN_CKPT` | Path to a trained `crnn_best.pt` (default `~/versic3/models/crnn_best.pt`). |
-| `GEMINI_API_KEY` / `OPENAI_API_KEY` | Optional. Lets Ask Versic phrase its answers with a language model. Without a key, answers are built directly from the retrieved passages and your analysis. |
-| `GEMINI_MODEL` / `OPENAI_MODEL` | Optional model names. |
-| `VERSIC_DB` | Optional path to the SQLite file. |
-| `FRONTEND_ORIGINS` | Comma-separated browser origins allowed by CORS. |
+| `VERSIC_MODEL` | `crnn` or `basic_pitch` (`.env.example` defaults to `basic_pitch`; `crnn` falls back to Basic Pitch if no checkpoint is found). |
+| `CRNN_CKPT` | Path to a trained `crnn_best.pt` (default `./models/crnn_best.pt`). |
+| `GEMINI_API_KEY` / `OPENAI_API_KEY` | Optional. Enables LLM reasoning in Ask Versic. Without either key, the agent runs in validated `offline-policy` mode. |
+| `GEMINI_MODEL` / `OPENAI_MODEL` | Optional model names (defaults: `gemini-2.5-flash`, `gpt-4o-mini`). |
+| `VERSIC_DB` | Optional path to the SQLite database file (default `./data/versic.db`). |
+| `FRONTEND_ORIGINS` | Comma-separated browser origins allowed by CORS (e.g. `http://localhost:3000` or your deployed Vercel URL). |
 | `NEXT_PUBLIC_API_URL` | API base URL used by the frontend (default `http://127.0.0.1:8000`). |
 
-`GET /health` reports which transcriber is active and whether the Basic Pitch fallback is in use.
+---
 
-## Using the trained CRNN
+## Deployment
 
-The checkpoint is not stored in this repository (model weights and datasets are git-ignored). To use your own trained model, copy `crnn_best.pt` to the default path or set `CRNN_CKPT`, set `VERSIC_MODEL=crnn`, restart the backend, and check that `/health` shows `crnn` as the active transcriber. Without a checkpoint the app uses Basic Pitch.
+- **Backend (Render)**: Deploy using [`render.yaml`](render.yaml) (`uvicorn backend.main:app --host 0.0.0.0 --port $PORT`, health check `/health`). Set `FRONTEND_ORIGINS` to your deployed frontend URL and optionally add `GEMINI_API_KEY` or `OPENAI_API_KEY` in Render's Environment settings.
+- **Frontend (Vercel)**: Import `frontend/` as the root directory on Vercel, set `NEXT_PUBLIC_API_URL` to your Render backend URL, and deploy (`npm run build`).
+- **Live Deployment Link**: *(Add your deployed Vercel/Render URL here after deploying)*
 
-## Retraining the CRNN
+---
 
-Open `notebooks/versic3_crnn_colab.ipynb` in Google Colab, choose a T4 GPU runtime, and run the cells in order. The notebook downloads the Guitar-TECHS dataset (Zenodo record 14963133, CC BY 4.0), preprocesses it, trains on player P1 (single notes and scales), and evaluates once on player P2, who is never used for training. Checkpoints and logs are saved to Google Drive.
-
-Command-line equivalent (from the repo root, with the data in `datasets/`):
+## Tests & Build Verification
 
 ```bash
-python -m crnn.preprocess --data datasets --out features
-python -m crnn.train --features features --train-players P1 --steps 4000 --out models
-python -m crnn.evaluate --ckpt models/crnn_best.pt --features features --players P2
+python -m pytest -q
+cd frontend && npm run build
 ```
 
-## Results
+---
 
-The CRNN was trained on player P1 and tested on 26 files from player P2, who was not seen in training. A note counts as correct when the pitch matches and the onset is within 50 ms. Note end times are not scored.
+## CRNN Model & Results
+
+Audio is resampled to mono 22,050 Hz and converted to a constant-Q spectrogram (147 bins, 3 per semitone, E2 to E6, hop 512). Three convolutional layers and a two-layer bidirectional GRU feed onset and frame heads (onset threshold 0.5, frame threshold 0.4, minimum length 60 ms). Evaluated on 26 unseen files from player P2 in the Guitar-TECHS dataset:
 
 | Reference notes | Predicted | Correct | Precision | Recall | F1 |
 | --- | --- | --- | --- | --- | --- |
 | 6,716 | 6,639 | 6,498 | 0.979 | 0.968 | 0.973 |
 
-The two lowest-scoring files were G scales (F1 0.823 and 0.819).
-
-## Tests
-
-```bash
-python -m pytest -q
-```
-
-The frontend production build can be checked with `cd frontend && npm run build`.
+---
 
 ## Limitations
 
-- The model was trained and tested on single notes and scales from two players in one studio setup. Chords, phone recordings, other guitars and other rooms have not been evaluated, and chords are expected to be the weakest case.
-- Only note pitch and onset are scored. Note lengths and the string and fret choices are not evaluated.
-- The Basic Pitch fallback has not been measured and depends on specific TensorFlow and Keras versions.
-- The SQLite history is local storage, not a durable multi-user database.
-- A public deployment was not completed. The application runs locally.
-- Song identification depends on external services and may not recognise every recording.
-- Tabs are generated automatically, so check them by ear.
+- Automatic transcription models (CRNN and Basic Pitch) were trained/evaluated primarily on clean guitar audio and may introduce pitch or timing errors on dense mixes.
+- SQLite storage is intended for single-instance/demo usage rather than multi-tenant cloud persistence.
+- Song identification depends on external services (`shazamio` / metadata lookup) and may not recognize every recording.
+- Tabs and practice suggestions are generated automatically and should be verified by ear.
 
 ## Data and credits
 

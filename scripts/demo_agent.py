@@ -29,14 +29,26 @@ def main():
         llm = env_llm()
     except Exception:
         pass
-    for q in ("What happens from 1 to 2 seconds?", "Why is this A minor pentatonic and not C major pentatonic?"):
+    for q in (
+        "What happens from 1 to 2 seconds?",
+        "Where is C4 played?",
+        "What should I practice to improve my technique here?",
+        "Why is this A minor pentatonic and not C major pentatonic?",
+    ):
         r = run_agent(q, ANALYSIS, index, llm)
         print("=" * 70)
         print("QUESTION:", q)
         print("MODE:", r["mode"], "| tool calls:", r["tool_calls"], "| validated:", r["validated"])
         for t in r["trace"]:
-            print("  step", t["step"], t["action"], t.get("name", ""), json.dumps(t.get("args", "")) if t.get("args") else "",
-                  "" if t.get("ok", True) else "REFUSED: " + t["error"])
+            reason = f" ({t['thought']})" if t.get("thought") else ""
+            print(
+                "  step",
+                t["step"],
+                t["action"],
+                t.get("name", ""),
+                json.dumps(t.get("args", "")) if t.get("args") else "",
+                ("" if t.get("ok", True) else "REFUSED: " + t["error"]) + reason,
+            )
         print(r["text"])
 
 
