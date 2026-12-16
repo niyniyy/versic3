@@ -4,10 +4,10 @@ Versic turns a guitar recording or full song into transcribed notes, key and sca
 
 **Author:** Hariniy Gunaseelan  
 **Course:** Agentic AI & Autonomous Intelligence — Final Project  
-**Team / Roll Number:** *(Single-author project; add roll number / team table here before final submission if required)*
+**Team / Roll Number:** Single project, 230200014
 
 > Detailed academic & technical documentation: [docs/PROJECT_DOCUMENTATION.md](docs/PROJECT_DOCUMENTATION.md)  
-> Video demonstration walkthrough: [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md)
+> Demonstration walkthrough: [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md)
 
 ---
 
